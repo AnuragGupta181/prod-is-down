@@ -6,6 +6,8 @@ A pixel-art endless runner about a very bad on-call shift. Production is on fire
 
 So you run. Dodge bad commands, grab coffee, and stay ahead of the fire for as long as you can.
 
+**Play it:** https://prod-is-down.vercel.app
+
 ## How to play
 
 | Action | Keyboard | Touch |
