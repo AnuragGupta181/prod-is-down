@@ -1,0 +1,9 @@
+# Vercel CLI project link
+.vercel
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
