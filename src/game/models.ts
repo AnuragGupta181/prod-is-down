@@ -1,5 +1,6 @@
 // Procedural low-poly models, shared materials, label textures and the curved-world shader.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /* ---------- Curved world: bends geometry down and sideways with view distance ---------- */
 export const bend = {
@@ -26,6 +27,42 @@ export function applyBend<T extends THREE.Material>(m: T): T {
   };
   m.customProgramCacheKey = () => 'bend';
   return m;
+}
+
+
+/**
+ * Merge every static mesh in a group into one mesh per material to cut draw calls.
+ * Meshes with multi-materials, names or non-indexed-compatible attributes are kept as they are.
+ */
+export function mergeStatic<T extends THREE.Object3D>(group: T): T {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const remove: THREE.Mesh[] = [];
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material) || m.name) return;
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
+    const list = buckets.get(m.material) ?? [];
+    list.push(g);
+    buckets.set(m.material, list);
+    remove.push(m);
+  });
+  for (const m of remove) m.parent?.remove(m);
+  // Drop groups that are now empty
+  const empty: THREE.Object3D[] = [];
+  group.traverse((o) => {
+    if (o !== group && o.type === 'Group' && o.children.length === 0) empty.push(o);
+  });
+  for (const e of empty) e.parent?.remove(e);
+  for (const [mat, geos] of buckets) {
+    const merged = mergeGeometries(geos, false);
+    if (merged) group.add(new THREE.Mesh(merged, mat));
+    geos.forEach((g) => g.dispose());
+  }
+  return group;
 }
 
 /* ---------- Materials ---------- */
@@ -287,7 +324,7 @@ export function makePlayer(hoodieColor: string): PlayerRig {
 
   const torso = mesh(box(0.8, 0.75, 0.45), hoodie, 0, 1.32, 0);
   body.add(torso);
-  body.add(mesh(box(0.5, 0.18, 0.05), std('#000000', { emissive: '#39ff88', ei: 1.4 }), 0, 1.35, -0.24)); // chest logo
+  body.add(mesh(box(0.5, 0.18, 0.05), std('#0a1a10', { emissive: '#39ff88', ei: 0.55 }), 0, 1.35, -0.24)); // chest logo
   body.add(mesh(box(0.86, 0.12, 0.5), hoodie, 0, 0.98, 0)); // hem
   // Backpack with a glowing laptop edge
   body.add(mesh(box(0.62, 0.66, 0.24), dark, 0, 1.32, 0.33));
@@ -307,6 +344,13 @@ export function makePlayer(hoodieColor: string): PlayerRig {
   const head = new THREE.Group();
   head.position.set(0, 1.72, 0);
   head.add(mesh(box(0.5, 0.5, 0.48), skin, 0, 0.25, 0));
+  // Face (front is -z): tired eyes, eye bags, a flat mouth
+  const ink = std('#101214');
+  head.add(mesh(box(0.08, 0.08, 0.02), ink, -0.11, 0.3, -0.245));
+  head.add(mesh(box(0.08, 0.08, 0.02), ink, 0.11, 0.3, -0.245));
+  head.add(mesh(box(0.1, 0.03, 0.02), std('#b77a58'), -0.11, 0.24, -0.245));
+  head.add(mesh(box(0.1, 0.03, 0.02), std('#b77a58'), 0.11, 0.24, -0.245));
+  head.add(mesh(box(0.14, 0.03, 0.02), ink, 0, 0.13, -0.245));
   head.add(mesh(box(0.54, 0.18, 0.52), hair, 0, 0.53, 0.02));
   head.add(mesh(box(0.54, 0.3, 0.12), hair, 0, 0.38, 0.22));
   head.add(mesh(box(0.56, 0.32, 0.5), hoodie, 0, 0.12, 0.08)); // hood around the neck
@@ -319,9 +363,16 @@ export function makePlayer(hoodieColor: string): PlayerRig {
   body.add(head);
 
   const shieldMat = applyBend(
-    new THREE.MeshBasicMaterial({ color: '#39ff88', transparent: true, opacity: 0.18, depthWrite: false, toneMapped: false }),
+    new THREE.MeshBasicMaterial({
+      color: '#39ff88',
+      wireframe: true,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
   );
-  const shield = mesh(sphere(1.25, 20), shieldMat, 0, 1.1, 0);
+  const shield = mesh(new THREE.IcosahedronGeometry(1.3, 1), shieldMat, 0, 1.1, 0);
   shield.visible = false;
   root.add(shield);
 
@@ -349,7 +400,7 @@ export function makeRm() {
   for (const x of [-0.7, 0.7]) g.add(mesh(sphere(0.08, 8), glow('#ff5a4f'), x, 1.14, 0));
   // Face the player (player looks toward -z, sees the +z side)
   front.rotation.y = 0;
-  return g;
+  return mergeStatic(g);
 }
 
 export function makePush() {
@@ -362,7 +413,7 @@ export function makePush() {
   const face = texMat(labelTex('git push\n--force', { bg: '#2a0716', fg: '#ff7a92', w: 512, h: 220, border: '#ff4f79', size: 84 }), { emissive: true });
   g.add(mesh(plane(2.18, 0.95), face, 0, 1.95, 0.145));
   g.add(mesh(box(2.3, 0.06, 0.3), glow('#ff4f79'), 0, 1.4, 0));
-  return g;
+  return mergeStatic(g);
 }
 
 export function makeDeploy() {
@@ -376,7 +427,7 @@ export function makeDeploy() {
   );
   g.add(mesh(plane(2.0, 3.0), face, 0, 1.65, 0.46));
   for (const x of [-0.8, 0.8]) g.add(mesh(sphere(0.12, 8), glow('#ff5a4f'), x, 3.55, 0));
-  return g;
+  return mergeStatic(g);
 }
 
 export function makeGhost() {
@@ -486,7 +537,7 @@ export function makeTrain(cars: number, moving: boolean) {
     g.add(beam);
   }
   g.userData.len = len;
-  return g;
+  return mergeStatic(g);
 }
 
 export const RAMP_LEN = 7;
@@ -510,30 +561,43 @@ export function makeRamp() {
     s.rotation.x = Math.atan2(TRAIN_H, RAMP_LEN);
     g.add(s);
   }
-  return g;
+  return mergeStatic(g);
 }
 
 /* ---------- Pickups ---------- */
+let coffeeGeo: THREE.BufferGeometry | null = null;
+let coffeeMat: THREE.Material | null = null;
+
+/** One mesh per cup: the parts are merged into a single vertex-coloured geometry. */
 export function makeCoffee() {
+  if (!coffeeGeo) {
+    const part = (geo: THREE.BufferGeometry, color: string, m: THREE.Matrix4) => {
+      const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(m);
+      const c = new THREE.Color(color);
+      const n = g.attributes.position.count;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      g.deleteAttribute('uv');
+      return g;
+    };
+    const at = (x: number, y: number, z = 0) => new THREE.Matrix4().makeTranslation(x, y, z);
+    const handle = new THREE.TorusGeometry(0.13, 0.04, 6, 12);
+    coffeeGeo = mergeGeometries([
+      part(new THREE.CylinderGeometry(0.3, 0.24, 0.55, 14), '#f5efe6', at(0, 0)),
+      part(new THREE.CylinderGeometry(0.31, 0.27, 0.22, 14), '#9a6431', at(0, -0.02)),
+      part(new THREE.CylinderGeometry(0.33, 0.33, 0.08, 14), '#3b2a20', at(0, 0.31)),
+      part(handle, '#f5efe6', at(0.32, 0.02)),
+    ])!;
+    coffeeGeo.scale(0.8, 0.8, 0.8);
+    coffeeMat = applyBend(
+      new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#ffcf8a', emissiveIntensity: 0.28, roughness: 0.4 }),
+    );
+  }
   const g = new THREE.Group();
-  const spin = new THREE.Group();
+  const spin = new THREE.Mesh(coffeeGeo, coffeeMat!);
   spin.name = 'spin';
-  spin.add(mesh(cyl(0.3, 0.24, 0.55, 14), std('#f5efe6', { emissive: '#ffe1b0', ei: 0.25, rough: 0.4 }), 0, 0, 0));
-  spin.add(mesh(cyl(0.31, 0.27, 0.22, 14), std('#8a5a2b'), 0, -0.02, 0));
-  spin.add(mesh(cyl(0.33, 0.33, 0.08, 14), std('#3b2a20'), 0, 0.31, 0));
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.04, 6, 12), std('#f5efe6'));
-  handle.position.set(0.32, 0.02, 0);
-  spin.add(handle);
   g.add(spin);
-  const halo = mesh(
-    plane(1.1, 1.1),
-    applyBend(new THREE.MeshBasicMaterial({ map: radialTex('rgba(255,190,90,0.55)'), transparent: true, depthWrite: false, toneMapped: false })),
-    0,
-    0,
-    -0.1,
-  );
-  g.add(halo);
-  spin.scale.setScalar(0.78);
   return g;
 }
 
@@ -606,7 +670,7 @@ export function makeChunk(seed: number, ledMats: THREE.Material[]) {
   // Ceiling light bars
   for (let i = 0; i < 4; i++) {
     const z = -i * 12 - 6;
-    g.add(mesh(box(9, 0.1, 0.35), glow('#c9fff0'), 0, 7.6, z));
+    g.add(mesh(box(9, 0.1, 0.35), glow('#6fae98'), 0, 7.6, z));
     g.add(mesh(box(0.08, 1.2, 0.08), std('#2a333b'), -4, 8.2, z));
     g.add(mesh(box(0.08, 1.2, 0.08), std('#2a333b'), 4, 8.2, z));
   }
@@ -619,7 +683,7 @@ export function makeChunk(seed: number, ledMats: THREE.Material[]) {
     g.add(screen);
     g.add(mesh(box(7.3, 1.3, 0.12), std('#0d1216'), 0, 6.4, -CHUNK_LEN / 2 - 0.08));
   }
-  return g;
+  return mergeStatic(g);
 }
 
 export function makeRackMaterials() {

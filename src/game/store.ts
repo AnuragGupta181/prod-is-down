@@ -136,7 +136,7 @@ export const hudStore = createStore<HudState>({
 
 let toastId = 0;
 export function pushToast(text: string, kind: Toast['kind'] = 'ai', ms = 2600) {
-  const id = ++toastId;
+  const id = Date.now() * 100 + (++toastId % 100);
   const toasts = [...hudStore.get().toasts, { id, text, kind }].slice(-3);
   hudStore.set({ toasts });
   window.setTimeout(() => {

@@ -36,7 +36,7 @@ export function Menu({ onPlay, onOpen }: { onPlay: () => void; onOpen: (k: Sheet
             <Icon name="shirt" /> Wardrobe
           </button>
           <button className="btn btn--ghost" onClick={() => onOpen('badges')}>
-            <Icon name="trophy" /> Badges {save.badges.length}/{BADGES.length}
+            <Icon name="trophy" /> Badges <span className="count tabular">{save.badges.length}/{BADGES.length}</span>
           </button>
           <button className="btn btn--ghost btn--square" onClick={() => onOpen('settings')} aria-label="Settings">
             <Icon name="gear" />
@@ -73,6 +73,9 @@ export function Menu({ onPlay, onOpen }: { onPlay: () => void; onOpen: (k: Sheet
           <Icon name="hand" size={18} />
           <span>Swipe left, right, up or down</span>
         </div>
+        <a className="controls__group classic-link" href="/classic/">
+          Play the 2D classic
+        </a>
       </div>
     </div>
   );

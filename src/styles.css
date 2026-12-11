@@ -184,6 +184,16 @@ button {
   --bd: rgba(255, 90, 79, 0.6);
   --fg: #ffb3ad;
 }
+/* Small counter inside a button */
+.count {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+}
+.btn {
+  white-space: nowrap;
+}
 .btn--ghost {
   background: rgba(255, 255, 255, 0.04);
   backdrop-filter: blur(8px);
@@ -360,7 +370,17 @@ button {
   gap: 10px;
 }
 .menu__row > .btn:not(.btn--square) {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .menu__row > .btn:not(.btn--square) {
+    padding-inline: 0.6em;
+    gap: 0.4em;
+  }
+  .menu__row > .btn svg {
+    display: none;
+  }
 }
 .menu__stats {
   display: grid;
@@ -399,6 +419,14 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+.classic-link {
+  color: var(--faint);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.classic-link:hover {
+  color: var(--text);
 }
 kbd {
   display: inline-grid;

@@ -52,7 +52,7 @@ export class Engine {
   private camera: THREE.PerspectiveCamera;
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
-  private clock = new THREE.Clock();
+  private timer = new THREE.Timer();
   private raf = 0;
   private disposed = false;
 
@@ -544,7 +544,8 @@ export class Engine {
   private loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
-    const raw = Math.min(this.clock.getDelta(), 1 / 20);
+    this.timer.update();
+    const raw = Math.min(this.timer.getDelta(), 1 / 20);
     this.trackFps(raw);
     const dt = raw * this.timeScale;
 
@@ -1076,7 +1077,7 @@ export class Engine {
       const m = r.shield.material as THREE.MeshBasicMaterial;
       m.color.set((this.powers.boost ?? 0) > 0 ? '#ff7a3a' : '#39ff88');
       const left = Math.min(this.powers.shield ?? 99, this.powers.boost ?? 99);
-      m.opacity = left < 2 ? (Math.sin(this.time * 20) > 0 ? 0.25 : 0.05) : 0.18;
+      m.opacity = left < 2 ? (Math.sin(this.time * 20) > 0 ? 0.45 : 0.08) : 0.45;
       r.shield.rotation.y += 0.02;
     }
     const ground = this.groundAt(this.x, this.d);
@@ -1162,12 +1163,14 @@ export class Engine {
     if (this.mode === 'menu') {
       // Slow orbit in front of the runner
       const a = Math.sin(this.menuT * 0.25) * 0.5;
-      pos = new THREE.Vector3(Math.sin(a) * 6.5, 2.6, -this.d - Math.cos(a) * 6.5);
-      look = new THREE.Vector3(0, 1.4, -this.d + 2);
+      const wide = this.camera.aspect > 1.1;
+      pos = new THREE.Vector3(Math.sin(a) * 6.5 + (wide ? 1.2 : 0), 2.4, -this.d - Math.cos(a) * 6.5);
+      look = new THREE.Vector3(wide ? 2.6 : 0, wide ? 1.5 : -1.6, -this.d + 2);
     } else {
       const riding = Math.max(0, this.y);
-      pos = new THREE.Vector3(this.x * 0.7, 5.0 + riding * 0.75, -this.d + 8.2);
-      look = new THREE.Vector3(this.x * 0.85, 1.2 + riding * 0.6, -this.d - 14);
+      const tall = this.camera.aspect < 0.8;
+      pos = new THREE.Vector3(this.x * 0.7, (tall ? 5.8 : 5.0) + riding * 0.75, -this.d + (tall ? 9.4 : 8.2));
+      look = new THREE.Vector3(this.x * 0.85, (tall ? 2.0 : 1.2) + riding * 0.6, -this.d - 14);
     }
     const k = Math.min(1, dt * (this.mode === 'menu' ? 2 : this.mode === 'countdown' ? 3.5 : 9));
     this.camPos.lerp(pos, k);
