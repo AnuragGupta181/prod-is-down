@@ -18,7 +18,7 @@ import {
   type PowerKind,
   type RunStats,
 } from './data';
-import { CHUNK_LEN, RAMP_LEN, TRAIN_H, applyBend, bend, makeChunk, makePlayer, makeRackMaterials, plane, radialTex, type PlayerRig } from './models';
+import { CHUNK_LEN, RAMP_LEN, TRAIN_H, applyBend, bend, glow, makeChunk, makePlayer, makeRackMaterials, plane, radialTex, type PlayerRig } from './models';
 import { Track, type Obstacle } from './track';
 import { hudStore, pushToast, saveStore, settingsStore } from './store';
 import { sfx, setMusicLevel, startMusic, stopMusic, unlockAudio } from './audio';
@@ -64,6 +64,7 @@ export class Engine {
   private chunks: THREE.Group[] = [];
   private chunkNext = 0;
   private rackMats: THREE.MeshBasicMaterial[];
+  private accents: [string, THREE.MeshBasicMaterial][] = ['#1f6b45', '#173f2c'].map((h) => [h, glow(h) as THREE.MeshBasicMaterial]);
   private ledT = 0;
 
   private rig: PlayerRig;
@@ -1189,6 +1190,16 @@ export class Engine {
     const severe = this.mode === 'playing' && this.levelIndex >= 2;
     this.alarm.position.set(Math.sin(this.ledT * 3) * 5, 6.5, -this.d - 12);
     this.alarm.intensity = severe ? (Math.sin(this.ledT * 6) > 0.2 ? 45 : 5) : 0;
+    // Hall accents drift from green to the incident colour as severity rises
+    const k = this.mode === 'playing' || this.mode === 'crashing' ? this.levelIndex / 3 : 0;
+    const sev = new THREE.Color(lv.color);
+    for (const [hex, mat] of this.accents) {
+      const target = new THREE.Color(hex).lerp(sev.clone().multiplyScalar(0.55), k * 0.85);
+      mat.color.lerp(target, Math.min(1, dt * 1.5));
+    }
+    const bgTarget = new THREE.Color('#05080b').lerp(new THREE.Color('#1a0505'), k * 0.7);
+    (this.scene.background as THREE.Color).lerp(bgTarget, Math.min(1, dt));
+    (this.scene.fog as THREE.Fog).color.copy(this.scene.background as THREE.Color);
     const hemiTarget = new THREE.Color('#bfe9ff').lerp(new THREE.Color(lv.color), this.mode === 'playing' ? this.levelIndex * 0.18 : 0);
     this.hemi.color.lerp(hemiTarget, Math.min(1, dt * 2));
     this.sun.position.set(-6, 14, -this.d + 8);
