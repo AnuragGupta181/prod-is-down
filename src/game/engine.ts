@@ -122,6 +122,7 @@ export class Engine {
   private quality: 'high' | 'low' = 'high';
   private hintObstacle: Obstacle | null = null;
   private unlockedThisRun: string[] = [];
+  private unsubSettings: () => void = () => {};
   private goalBase: RunStats = emptyStats();
 
   // Input
@@ -171,7 +172,7 @@ export class Engine {
     this.scene.add(this.sparks);
 
     this.applyQuality();
-    settingsStore.subscribe(() => this.applyQuality());
+    this.unsubSettings = settingsStore.subscribe(() => this.applyQuality());
 
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -188,6 +189,7 @@ export class Engine {
 
   dispose() {
     this.disposed = true;
+    this.unsubSettings();
     cancelAnimationFrame(this.raf);
     stopMusic();
     window.removeEventListener('resize', this.resize);
@@ -457,6 +459,8 @@ export class Engine {
       e.preventDefault();
       return;
     }
+    // Keys typed inside an open panel (settings, badges, wardrobe) belong to that panel
+    if (document.querySelector('[role="dialog"]')) return;
     if (this.mode === 'menu' || this.mode === 'over') {
       if ((k === 'enter' || k === ' ') && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
@@ -794,6 +798,20 @@ export class Engine {
   }
 
   private checkCollisions(dt: number) {
+    // Switching into a lane where a ramp is already high: bump off its side
+    for (const r of this.track.ramps) {
+      if (r.lane !== this.lane || this.lane === this.prevLane) continue;
+      if (Math.abs(this.x - LANES[r.lane]) > 1.25 || this.d < r.d0 || this.d > r.d1) continue;
+      const h = ((this.d - r.d0) / RAMP_LEN) * TRAIN_H;
+      if (h - this.y > 1.1) {
+        this.stumble();
+        if (this.mode !== 'playing') return;
+        const back = this.prevLane;
+        this.prevLane = this.lane;
+        this.lane = back;
+        return;
+      }
+    }
     const ph = this.playerHeight();
     const boost = (this.powers.boost ?? 0) > 0;
     for (const o of this.track.obstacles) {

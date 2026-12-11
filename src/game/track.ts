@@ -357,7 +357,8 @@ export class Track {
   }
 
   private spawnBarriers(d: number, lvl: number) {
-    const free = this.freeLanes(d - 6, d + 6);
+    // Extra room behind: a lane that a pipeline just left is not really free yet
+    const free = this.freeLanes(d - 14, d + 6);
     if (!free.length) return this.spawnCoffeeRow(d);
     const pick = (): Exclude<ObstacleKind, 'train'> => {
       const r = Math.random();
@@ -378,6 +379,9 @@ export class Track {
         if (deploys >= free.length) kinds[i] = 'rm';
       }
     }
+    // Two walls in one row only when the way through is the middle lane: one switch from anywhere
+    const walls = lanes.filter((_, i) => kinds[i] === 'deploy');
+    if (walls.length >= 2 && walls.includes(1)) kinds[lanes.indexOf(1)] = 'rm';
     lanes.forEach((lane, i) => {
       const kind = kinds[i];
       this.addObstacle(kind, lane, d);
