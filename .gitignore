@@ -7,3 +7,7 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# Build output and dependencies
+node_modules
+dist
