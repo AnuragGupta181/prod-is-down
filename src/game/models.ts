@@ -267,15 +267,15 @@ export function floorTex() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#10171d';
+  g.fillStyle = '#18222a';
   g.fillRect(0, 0, 256, 256);
-  g.fillStyle = '#141d24';
+  g.fillStyle = '#1e2a33';
   g.fillRect(4, 4, 120, 120);
   g.fillRect(132, 132, 120, 120);
   g.fillStyle = '#0b1115';
   g.fillRect(0, 126, 256, 4);
   g.fillRect(126, 0, 4, 256);
-  g.fillStyle = '#1a252e';
+  g.fillStyle = '#2a3a45';
   for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) g.fillRect(20 + i * 30, 20 + j * 30, 3, 3);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;

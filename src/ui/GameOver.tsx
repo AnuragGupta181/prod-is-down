@@ -117,6 +117,16 @@ export function GameOver(props: {
           </div>
         </div>
 
+        {hud.newGoals.length > 0 && (
+          <div className="new-badges">
+            {hud.newGoals.map((t) => (
+              <span className="badge-chip badge-chip--goal" key={t}>
+                <Icon name="check" size={14} /> {t}
+              </span>
+            ))}
+          </div>
+        )}
+
         {hud.newBadges.length > 0 && (
           <div className="new-badges">
             {hud.newBadges.map((id) => {

@@ -18,6 +18,7 @@ The original 2D pixel version is still playable at [/classic](https://prod-is-do
 | Jump | ↑, W or Space | Swipe up |
 | Slide (slams down when in the air) | ↓ or S | Swipe down |
 | Pause | P or Esc | Pause button |
+| Mute | M | Sound button |
 
 Bump into the side of something and you stumble. The fire catches up. Stumble again before it falls back and the run is over. Hit anything head-on and the run is over too.
 
@@ -47,6 +48,7 @@ Bump into the side of something and you stumble. The fire catches up. Stumble ag
 - The multiplier rises with the incident level: SEV-3, then SEV-2 at 30 s, SEV-1 at 70 s and SEV-0 at 130 s. The music speeds up and the alarms start.
 - Collect coffee in quick chains for a streak bonus up to x5.
 - Coffee goes into your bank. Spend it on hoodies in the Wardrobe, or on a rollback after a crash to keep running.
+- Three daily on-call goals (the same for everyone on a given date) pay out bonus coffee.
 - 12 badges to unlock. Best score, bank, wardrobe and badges are saved in your browser.
 
 ## Tech
@@ -78,6 +80,7 @@ src/
     data.ts     levels, obstacles, power-ups, AI lines, badges
     store.ts    saved data, settings and the HUD state shared with React
     skins.ts    wardrobe hoodies
+    goals.ts    daily on-call goals
   ui/           React screens: menu, HUD, pause, post-mortem, settings, badges, wardrobe
 public/classic/ the original single-file 2D game
 ```

@@ -32,8 +32,9 @@ function ensure(): AudioContext | null {
 export function applyVolumes() {
   if (!ctx) return;
   const s = settingsStore.get();
-  sfxBus.gain.value = s.sfx * 0.55;
-  musicBus.gain.value = s.music * 0.32;
+  const on = s.muted ? 0 : 1;
+  sfxBus.gain.value = s.sfx * 0.55 * on;
+  musicBus.gain.value = s.music * 0.32 * on;
 }
 settingsStore.subscribe(applyVolumes);
 

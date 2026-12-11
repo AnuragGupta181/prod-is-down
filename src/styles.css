@@ -264,10 +264,12 @@ button {
   inset: 0;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 28px;
+  justify-content: safe center;
+  gap: 24px;
   padding: calc(32px + var(--safe-t)) calc(28px + var(--safe-r)) calc(28px + var(--safe-b)) calc(clamp(24px, 7vw, 96px) + var(--safe-l));
   max-width: 640px;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 .menu__kicker {
   display: inline-flex;
@@ -378,7 +380,7 @@ button {
     padding-inline: 0.6em;
     gap: 0.4em;
   }
-  .menu__row > .btn svg {
+  .menu__row > .btn:not(.btn--square) svg {
     display: none;
   }
 }
@@ -452,6 +454,84 @@ kbd {
     opacity: 0;
     transform: translateY(14px);
   }
+}
+
+/* ---------- Daily goals ---------- */
+.goals {
+  max-width: 460px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+}
+.goals__head {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--faint);
+  margin-bottom: 8px;
+}
+.goals ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.goals li {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.goals__check {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid var(--line-2);
+}
+.goals li.is-done .goals__check {
+  background: var(--green-2);
+  border-color: transparent;
+  color: var(--green-ink);
+}
+.goals li.is-done .goals__text {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.goals__text {
+  display: grid;
+  gap: 5px;
+}
+.goals__bar {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.goals__bar span {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  transform-origin: left;
+}
+.goals__reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #ffd08a;
+}
+.badge-chip--goal {
+  color: var(--green);
+  background: rgba(57, 255, 136, 0.08);
+  border-color: rgba(57, 255, 136, 0.4);
 }
 
 /* ---------- HUD ---------- */
@@ -1176,7 +1256,7 @@ hr {
 /* ---------- Small screens ---------- */
 @media (max-width: 600px) {
   .menu {
-    justify-content: flex-end;
+    justify-content: safe flex-end;
     gap: 20px;
     max-width: none;
   }
@@ -1191,6 +1271,15 @@ hr {
   }
   .controls__group:first-child {
     display: none;
+  }
+  .menu__lede {
+    display: none;
+  }
+  .title {
+    margin: 12px 0 0;
+  }
+  .goals li {
+    font-size: 13px;
   }
   .hud__status {
     display: none;

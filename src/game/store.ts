@@ -30,6 +30,7 @@ export interface Settings {
   shake: boolean;
   quality: 'auto' | 'high' | 'low';
   touchHints: boolean;
+  muted: boolean;
 }
 
 export interface SaveData {
@@ -40,11 +41,12 @@ export interface SaveData {
   skin: string;
   ownedSkins: string[];
   runs: number;
+  goals: { date: string; progress: Record<string, number>; done: string[] };
   badges: string[];
   tutorialDone: boolean;
 }
 
-const defaultSettings: Settings = { music: 0.5, sfx: 0.8, shake: true, quality: 'auto', touchHints: true };
+const defaultSettings: Settings = { music: 0.5, sfx: 0.8, shake: true, quality: 'auto', touchHints: true, muted: false };
 const defaultSave: SaveData = {
   best: 0,
   bestDistance: 0,
@@ -53,6 +55,7 @@ const defaultSave: SaveData = {
   skin: 'oncall',
   ownedSkins: ['oncall'],
   runs: 0,
+  goals: { date: '', progress: {}, done: [] },
   badges: [],
   tutorialDone: false,
 };
@@ -81,6 +84,7 @@ export interface HudState {
   lastRun: RunStats | null;
   lastCause: string;
   newBadges: string[];
+  newGoals: string[];
   newBest: boolean;
   hint: string;
   fps: number;
@@ -109,8 +113,8 @@ export const saveStore = createStore<SaveData>(readJSON(KEYS.save, defaultSave))
 saveStore.subscribe(() => writeJSON(KEYS.save, saveStore.get()));
 
 export function resetSave() {
-  const { bank, ownedSkins, skin } = saveStore.get();
-  saveStore.set({ ...defaultSave, bank, ownedSkins, skin, tutorialDone: true });
+  const { bank, ownedSkins, skin, goals } = saveStore.get();
+  saveStore.set({ ...defaultSave, bank, ownedSkins, skin, goals, tutorialDone: true });
 }
 
 export const hudStore = createStore<HudState>({
@@ -129,6 +133,7 @@ export const hudStore = createStore<HudState>({
   lastRun: null,
   lastCause: '',
   newBadges: [],
+  newGoals: [],
   newBest: false,
   hint: '',
   fps: 60,

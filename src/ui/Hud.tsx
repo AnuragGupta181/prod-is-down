@@ -1,10 +1,11 @@
 import { LEVELS, POWERS, type PowerKind } from '../game/data';
-import type { HudState } from '../game/store';
+import { settingsStore, useStore, type HudState } from '../game/store';
 import { Icon } from './icons';
 
 export function Hud({ hud, onPause }: { hud: HudState; onPause: () => void }) {
   const level = LEVELS[hud.levelIndex];
   const powers = Object.entries(hud.powers) as [PowerKind, number][];
+  const settings = useStore(settingsStore);
   return (
     <div className="hud" style={{ ['--sev' as string]: level.color }}>
       <div className="hud__top">
@@ -30,6 +31,14 @@ export function Hud({ hud, onPause }: { hud: HudState; onPause: () => void }) {
           <div className={`pill pill--mult ${hud.multiplier > 1 ? 'is-hot' : ''}`}>
             x<span className="tabular">{hud.multiplier}</span>
           </div>
+          <button
+            className="icon-btn"
+            onClick={() => settingsStore.set({ muted: !settings.muted })}
+            aria-label={settings.muted ? 'Unmute' : 'Mute'}
+            aria-pressed={settings.muted}
+          >
+            <Icon name={settings.muted ? 'mute' : 'volume'} size={18} />
+          </button>
           <button className="icon-btn" onClick={onPause} aria-label="Pause">
             <Icon name="pause" size={18} />
           </button>

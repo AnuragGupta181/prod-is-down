@@ -23,6 +23,7 @@ import { Track, type Obstacle } from './track';
 import { hudStore, pushToast, saveStore, settingsStore } from './store';
 import { sfx, setMusicLevel, startMusic, stopMusic, unlockAudio } from './audio';
 import { SKINS } from './skins';
+import { applyRun } from './goals';
 
 const PLAYER_HALF_W = 0.32;
 const PLAYER_HALF_D = 0.35;
@@ -121,6 +122,7 @@ export class Engine {
   private quality: 'high' | 'low' = 'high';
   private hintObstacle: Obstacle | null = null;
   private unlockedThisRun: string[] = [];
+  private goalBase: RunStats = emptyStats();
 
   // Input
   private touchStart: { x: number; y: number; id: number; used: boolean } | null = null;
@@ -350,7 +352,7 @@ export class Engine {
     this.mode = 'countdown';
     this.countdown = 3;
     sfx.count(false);
-    hudStore.set({ phase: 'countdown', countdown: 3, hint: '', newBadges: [], newBest: false, lastRun: null, toasts: [] });
+    hudStore.set({ phase: 'countdown', countdown: 3, hint: '', newBadges: [], newGoals: [], newBest: false, lastRun: null, toasts: [] });
   }
 
   pause() {
@@ -433,6 +435,7 @@ export class Engine {
     this.timeScale = 1;
     this.hintObstacle = null;
     this.unlockedThisRun = [];
+    this.goalBase = emptyStats();
     this.rig.body.rotation.set(0, 0, 0);
     this.rig.root.rotation.set(0, 0, 0);
     this.rig.body.position.set(0, 0, 0);
@@ -445,6 +448,10 @@ export class Engine {
   private onKey = (e: KeyboardEvent) => {
     if (e.repeat) return;
     const k = e.key.toLowerCase();
+    if (k === 'm' && !(e.target instanceof HTMLInputElement)) {
+      settingsStore.set({ muted: !settingsStore.get().muted });
+      return;
+    }
     if ((k === 'p' || k === 'escape') && (this.mode === 'playing' || this.mode === 'countdown')) {
       this.pause();
       e.preventDefault();
@@ -897,6 +904,20 @@ export class Engine {
       runs: save.runs + 1,
       tutorialDone: true,
     });
+    // Count only what happened since the last finish, so a rollback does not count twice
+    const b = this.goalBase;
+    const s = this.stats;
+    const delta: RunStats = {
+      ...s,
+      distance: s.distance - b.distance,
+      trainsRidden: s.trainsRidden - b.trainsRidden,
+      slides: s.slides - b.slides,
+      powers: s.powers - b.powers,
+      nearMisses: s.nearMisses - b.nearMisses,
+      dodged: { ...s.dodged, deploy: s.dodged.deploy - b.dodged.deploy },
+    };
+    const goalsDone = applyRun(delta).map((g) => `${g.text} (+${g.reward} coffee)`);
+    this.goalBase = { ...s, dodged: { ...s.dodged } };
     const cause =
       this.hitKind === 'fire'
         ? 'Root cause: stumbled twice and the fire caught up.'
@@ -906,6 +927,7 @@ export class Engine {
       lastRun: { ...this.stats, dodged: { ...this.stats.dodged } },
       lastCause: cause,
       newBadges: [...this.unlockedThisRun],
+      newGoals: goalsDone,
       newBest,
       score,
       hint: '',
@@ -1165,7 +1187,7 @@ export class Engine {
       const a = Math.sin(this.menuT * 0.25) * 0.5;
       const wide = this.camera.aspect > 1.1;
       pos = new THREE.Vector3(Math.sin(a) * 6.5 + (wide ? 1.2 : 0), 2.4, -this.d - Math.cos(a) * 6.5);
-      look = new THREE.Vector3(wide ? 2.6 : 0, wide ? 1.5 : -1.6, -this.d + 2);
+      look = new THREE.Vector3(wide ? 2.6 : 0, wide ? 1.5 : -2.4, -this.d + 2);
     } else {
       const riding = Math.max(0, this.y);
       const tall = this.camera.aspect < 0.8;

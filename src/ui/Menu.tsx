@@ -3,6 +3,7 @@ import { saveStore, useStore } from '../game/store';
 import { sfx, unlockAudio } from '../game/audio';
 import { Icon } from './icons';
 import type { SheetKind } from './Sheets';
+import { Goals } from './Goals';
 
 export function Menu({ onPlay, onOpen }: { onPlay: () => void; onOpen: (k: SheetKind) => void }) {
   const save = useStore(saveStore);
@@ -61,12 +62,16 @@ export function Menu({ onPlay, onOpen }: { onPlay: () => void; onOpen: (k: Sheet
         </div>
       </dl>
 
-      <div className="controls enter" style={{ ['--i' as string]: 3 }}>
+      <div className="enter" style={{ ['--i' as string]: 3 }}>
+        <Goals />
+      </div>
+
+      <div className="controls enter" style={{ ['--i' as string]: 4 }}>
         <div className="controls__group">
           <Icon name="keyboard" size={18} />
           <span>
             <kbd>←</kbd>
-            <kbd>→</kbd> lane · <kbd>↑</kbd> jump · <kbd>↓</kbd> slide · <kbd>P</kbd> pause
+            <kbd>→</kbd> lane · <kbd>↑</kbd> jump · <kbd>↓</kbd> slide · <kbd>P</kbd> pause · <kbd>M</kbd> mute
           </span>
         </div>
         <div className="controls__group">
