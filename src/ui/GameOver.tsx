@@ -25,6 +25,14 @@ export function GameOver(props: {
   }, [reply]);
 
   if (!run) return null;
+  if (hud.incident) return <div className="overlay overlay--over"><section className="card mission-result pop">
+    <p className="eyebrow">CACHE CENTRAL · INCIDENT REPORT</p>
+    <h2>{hud.recovered === 3 ? 'ALL SYSTEMS GREEN' : 'Shift interrupted'}</h2>
+    <p>{hud.recovered} / 3 racks online · {Math.floor(run.time)} seconds</p>
+    {hud.recovered !== 3 && <p>{hud.lastCause}</p>}
+    <button className="btn btn--primary" onClick={props.onRestart}>Replay mission</button>
+    <button className="btn btn--ghost" onClick={props.onMenu}>Main menu</button>
+  </section></div>;
   const canRevive = save.bank >= props.reviveCost;
 
   const regen = () => {

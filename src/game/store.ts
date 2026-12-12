@@ -69,6 +69,9 @@ export interface Toast {
 }
 
 export interface HudState {
+  incident: boolean;
+  recovered: number;
+  pagerFace: string;
   phase: Phase;
   countdown: number;
   score: number;
@@ -118,6 +121,7 @@ export function resetSave() {
 }
 
 export const hudStore = createStore<HudState>({
+  incident: false, recovered: 0, pagerFace: '• •',
   phase: 'menu',
   countdown: 0,
   score: 0,

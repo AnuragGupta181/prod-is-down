@@ -296,6 +296,7 @@ export interface PlayerRig {
   armR: THREE.Group;
   head: THREE.Group;
   shield: THREE.Mesh;
+  pagerEyes: THREE.Group;
   hoodie: THREE.MeshStandardMaterial;
 }
 
@@ -377,7 +378,15 @@ export function makePlayer(hoodieColor: string): PlayerRig {
   shield.visible = false;
   root.add(shield);
 
-  return { root, body, legL, legR, armL, armR, head, shield, hoodie: hoodie as THREE.MeshStandardMaterial };
+  const pager = new THREE.Group();
+  pager.position.set(0.29, 1.04, 0.27);
+  pager.add(mesh(box(.32,.23,.12), std('#233139'),0,0,0));
+  pager.add(mesh(box(.25,.16,.02), glow('#a6f7af'),0,0,.07));
+  const pagerEyes = new THREE.Group();
+  for (const x of [-.055,.055]) pagerEyes.add(mesh(box(.033,.052,.012), std('#13252a'),x,0,.09));
+  pager.add(pagerEyes);
+  body.add(pager);
+  return { pagerEyes, root, body, legL, legR, armL, armR, head, shield, hoodie: hoodie as THREE.MeshStandardMaterial };
 }
 
 /* ---------- Obstacles ---------- */

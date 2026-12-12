@@ -19,6 +19,8 @@ import {
   type RunStats,
 } from './data';
 import { CHUNK_LEN, RAMP_LEN, TRAIN_H, applyBend, bend, glow, makeChunk, makePlayer, makeRackMaterials, plane, radialTex, type PlayerRig } from './models';
+import { RACKS } from './incident';
+import { box, labelTex, std, texMat } from './models';
 import { Track, type Obstacle } from './track';
 import { hudStore, pushToast, saveStore, settingsStore } from './store';
 import { sfx, setMusicLevel, startMusic, stopMusic, unlockAudio } from './audio';
@@ -70,6 +72,36 @@ export class Engine {
   private rig: PlayerRig;
   private blob: THREE.Mesh;
   private track: Track;
+  private incident = true;
+  private recovered = 0;
+  private pagerUntil = 0;
+  private pagerFace = '• •';
+  private alarmBeat = -1;
+  private offlineSigns = RACKS.map((_,i) => texMat(labelTex('0' + (i+1) + '  OFFLINE', {fg:'#ffbe66'}), {emissive:true}));
+  private onlineSign = texMat(labelTex('ONLINE', {fg:'#77ffa9'}), {emissive:true});
+  private restoredSign = texMat(labelTex('ALL SYSTEMS GREEN', {fg:'#77ffa9', size:46}), {emissive:true});
+  private terminals = RACKS.map((rack, index) => {
+    const group = new THREE.Group();
+    const shell = new THREE.Mesh(box(.65, 2.1, .65), std('#263340'));
+    shell.position.y = 1.05;
+    group.add(shell);
+    const lamps = new THREE.InstancedMesh(box(.46, .09, .04), glow('#ff9955'), 5);
+    for (let row = 0; row < 5; row++) {
+      lamps.setMatrixAt(row, new THREE.Matrix4().makeTranslation(0, .65 + row * .23, .34));
+    }
+    group.add(lamps);
+    group.position.set(LANES[rack.lane] + (index === 0 ? -1 : 1), index === 2 ? TRAIN_H : 0, -rack.distance);
+    group.visible = false;
+    this.scene.add(group);
+    return {group, lamps};
+  });
+  private rackSigns = RACKS.map((rack, index) => {
+    const sign = new THREE.Mesh(plane(4, 1), this.offlineSigns[index]);
+    sign.position.set(LANES[rack.lane], rack.action === 'surf' ? 6 : 3.9, -rack.distance);
+    this.scene.add(sign);
+    sign.visible = false;
+    return sign;
+  });
 
   // Fire that chases the player
   private fire: THREE.Points;
@@ -341,6 +373,10 @@ export class Engine {
   /* ================= Flow ================= */
 
   toMenu() {
+    this.incident = true;
+    this.recovered = 0;
+    this.rackSigns.forEach(s => s.visible = false);
+    this.terminals.forEach(t => t.group.visible = false);
     this.mode = 'menu';
     stopMusic();
     this.resetRun();
@@ -348,11 +384,19 @@ export class Engine {
     hudStore.set({ phase: 'menu', hint: '', powers: {}, toasts: [] });
   }
 
-  start() {
+  start(incident = this.incident) {
+    this.incident = incident;
+    this.recovered = 0;
+    this.alarmBeat = -1;
+    this.pagerUntil = 0;
+    this.terminals.forEach(t => { t.group.visible = incident; t.lamps.material = glow('#ff9955'); });
+    this.rackSigns.forEach((s,i) => { s.position.set(LANES[RACKS[i].lane], i === 2 ? 6 : 3.9, -RACKS[i].distance); s.visible = incident; s.material = this.offlineSigns[i]; });
     unlockAudio();
     this.resetRun();
     const save = saveStore.get();
-    this.track.reset(55, !save.tutorialDone);
+    if (incident) this.track.incidentLayout();
+    else this.track.reset(55, !save.tutorialDone);
+    hudStore.set({incident, recovered: 0, distance: 0, pagerFace: '• •'});
     this.mode = 'countdown';
     this.countdown = 3;
     sfx.count(false);
@@ -689,6 +733,7 @@ export class Engine {
 
     this.updatePlayerPhysics(dt);
     this.checkCollisions(dt);
+    if (this.incident && this.mode === 'playing' && this.updateIncident()) return;
     this.updatePickups(dt);
     this.updateObstacleAnims(dt);
     this.updateTutorialHint();
@@ -719,6 +764,42 @@ export class Engine {
     }
   }
 
+  private updateIncident() {
+    const rack = RACKS[this.recovered];
+    const beat = Math.floor(this.time / 4);
+    if (beat !== this.alarmBeat) {
+      this.alarmBeat = beat;
+      sfx.incidentAlarm(RACKS.length - this.recovered);
+    }
+    const direction = Math.sign(LANES[rack.lane] - this.x);
+    this.rig.pagerEyes.position.x = direction * .026;
+    this.rig.pagerEyes.scale.y = this.pagerUntil > this.time ? 1.6 : 1;
+    if (this.d < rack.distance) return false;
+    const aligned = Math.abs(this.x - LANES[rack.lane]) < .9;
+    const actionOK = rack.action === 'switch' || (rack.action === 'slide' ? this.slideT > 0 : this.y >= TRAIN_H - .25);
+    if (aligned && actionOK) {
+      this.terminals[this.recovered].lamps.material = glow('#77ffa9');
+      this.rackSigns[this.recovered].material = this.onlineSign;
+      if (this.recovered === 2) {
+        const board = this.rackSigns[2];
+        board.material = this.restoredSign;
+        board.position.set(0, 6, -rack.distance - 12);
+      }
+      this.recovered++;
+      this.pagerFace = '^ ^';
+      this.pagerUntil = this.time + 2;
+      sfx.power();
+      pushToast('Rack 0' + this.recovered + ' online', 'level', 1800);
+      hudStore.set({recovered:this.recovered, pagerFace:this.pagerFace});
+      if (this.recovered < RACKS.length) return false;
+    }
+    this.hitKind = aligned && actionOK ? 'recovered' : 'missed';
+    this.pushHud();
+    stopMusic();
+    this.finishRun();
+    return true;
+  }
+
   private multiplier() {
     return (1 + this.levelIndex) * ((this.powers.double ?? 0) > 0 ? 2 : 1);
   }
@@ -729,6 +810,7 @@ export class Engine {
       coffees: this.stats.coffees,
       combo: this.combo,
       distance: Math.floor(this.d),
+      pagerFace: this.time < this.pagerUntil ? this.pagerFace : '• •',
       multiplier: this.multiplier(),
       levelIndex: this.levelIndex,
       powers: { ...this.powers },
@@ -881,6 +963,8 @@ export class Engine {
   }
 
   private nearMiss() {
+    this.pagerFace = 'O O';
+    this.pagerUntil = this.time + 1;
     this.stats.nearMisses++;
     this.stats.score += 25 * this.multiplier();
     sfx.near();
@@ -954,7 +1038,7 @@ export class Engine {
     hudStore.set({
       phase: 'over',
       lastRun: { ...this.stats, dodged: { ...this.stats.dodged } },
-      lastCause: cause,
+      lastCause: this.hitKind === 'recovered' ? 'ALL SYSTEMS GREEN' : this.hitKind === 'missed' ? 'Rack missed. ' + RACKS[this.recovered].cue + '.' : cause,
       newBadges: [...this.unlockedThisRun],
       newGoals: goalsDone,
       newBest,
@@ -1195,6 +1279,9 @@ export class Engine {
       const m = this.rackMats[i].map!;
       if (Math.floor(this.ledT * 4 + i) % 3 === 0) m.offset.y = Math.floor(this.ledT * 2 + i) * 0.0625;
     }
+    const repaired = this.incident && this.mode !== 'menu' ? this.recovered : 0;
+    this.hemi.intensity = 1.1 + repaired * .55;
+    for (const mat of this.rackMats) mat.color.set(repaired ? ['','#a5d7be','#acedd0','#baffce'][repaired] : '#9ab0bb');
     // Incident lighting
     const lv = LEVELS[this.levelIndex];
     const severe = this.mode === 'playing' && this.levelIndex >= 2;

@@ -1,5 +1,6 @@
 // Procedural track: spawns obstacles, trains, ramps and pickups ahead of the player,
 // always leaving a way through, and recycles them once they are behind.
+import { RACKS } from './incident';
 import * as THREE from 'three';
 import { LANES, TUNING, type ObstacleKind, type PowerKind } from './data';
 import {
@@ -144,6 +145,18 @@ export class Track {
     this.lastPowerAt = startAt;
     this.tutorial = tutorial;
     this.tutorialStep = 0;
+  }
+
+  incidentLayout() {
+    this.reset(Infinity, false);
+    for (let d = 46, row = 0; d < RACKS[2].distance; d += 48, row++) {
+      if (RACKS.some(r => Math.abs(d - r.distance) < 52)) continue;
+      this.addObstacle(row % 2 ? 'rm' : 'deploy', row % 3, d);
+      this.coffeeLine((row + 1) % 3, d - 8, 4);
+    }
+    this.addObstacle('push', RACKS[1].lane, RACKS[1].distance);
+    this.addTrain(RACKS[2].lane, RACKS[2].distance - 4, 2, 0, 24, true);
+    for (const r of RACKS) this.coffeeLine(r.lane, r.distance - 40, 5);
   }
 
   private release(key: string, obj: THREE.Object3D) {

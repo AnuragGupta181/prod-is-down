@@ -90,6 +90,9 @@ function noise(dur: number, vol: number, freq = 1200, delay = 0, bus: 'sfx' | 'm
 }
 
 export const sfx = {
+  incidentAlarm: (offline: number) => {
+    [240, 360, 480].slice(0, offline).forEach(freq => tone({ freq, dur: .13, type: 'triangle', vol: .065 }));
+  },
   click: () => tone({ freq: 660, dur: 0.05, vol: 0.12 }),
   lane: () => noise(0.08, 0.18, 2400, 0, 'sfx', 1.5),
   jump: () => tone({ freq: 300, to: 720, dur: 0.16, type: 'triangle', vol: 0.25 }),

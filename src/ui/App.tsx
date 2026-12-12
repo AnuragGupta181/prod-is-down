@@ -53,7 +53,7 @@ export function App() {
       {engine && (
         <>
           {(hud.phase === 'playing' || hud.phase === 'countdown') && <Hud hud={hud} onPause={() => engine.pause()} />}
-          {hud.phase === 'menu' && <Menu onPlay={() => engine.start()} onOpen={open} />}
+          {hud.phase === 'menu' && <Menu onPlay={(incident) => engine.start(incident)} onOpen={open} />}
           {hud.phase === 'paused' && (
             <Pause
               onResume={() => engine.resume()}

@@ -1,3 +1,4 @@
+import { RACKS } from '../game/incident';
 import { LEVELS, POWERS, type PowerKind } from '../game/data';
 import { settingsStore, useStore, type HudState } from '../game/store';
 import { Icon } from './icons';
@@ -45,6 +46,10 @@ export function Hud({ hud, onPause }: { hud: HudState; onPause: () => void }) {
         </div>
       </div>
 
+      {hud.incident && RACKS[hud.recovered] && <div className="pager-panel">
+        <span className="pager-face" aria-hidden="true">{hud.pagerFace}</span>
+        <div><b>PAGER · {hud.recovered}/3 ONLINE</b>{RACKS[hud.recovered].cue} · {Math.max(0,RACKS[hud.recovered].distance-hud.distance)} m</div>
+      </div>}
       {hud.combo > 1 && (
         <div className="combo" key={hud.combo}>
           COFFEE STREAK <b>x{hud.combo}</b>
