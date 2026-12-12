@@ -13,7 +13,7 @@ export function App() {
   const [engine, setEngine] = useState<Engine | null>(null);
   const [sheet, setSheet] = useState<SheetKind | null>(null);
   const hud = useStore(hudStore);
-  const [webglError, setWebglError] = useState(false);
+  const [startupError, setStartupError] = useState('');
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -22,9 +22,13 @@ export function App() {
       e = new Engine(canvasRef.current);
     } catch (err) {
       console.error(err);
-      setWebglError(true);
+      setEngine(null);
+      setStartupError(err instanceof Error && /creating WebGL context/i.test(err.message)
+        ? 'The browser could not start WebGL 2. Check your graphics acceleration setting, then reload.'
+        : 'The 3D scene could not start. Reload to try again.');
       return;
     }
+    setStartupError('');
     setEngine(e);
     if (import.meta.env.DEV) (window as unknown as { __engine: Engine }).__engine = e;
     return () => e.dispose();
@@ -43,10 +47,11 @@ export function App() {
         <div className={`vignette ${hud.stumbled && hud.phase === 'playing' ? 'is-danger' : ''}`} aria-hidden="true" />
       </div>
 
-      {webglError && (
+      {startupError && !engine && (
         <div className="fatal">
-          <h1>WebGL is not available</h1>
-          <p>This game needs WebGL. Try a recent version of Chrome, Edge, Firefox or Safari, or turn on hardware acceleration.</p>
+          <h1>3D runner unavailable</h1>
+          <p>{startupError}</p>
+          <a href="/classic/">Play the 2D classic</a>
         </div>
       )}
 

@@ -551,39 +551,24 @@ export function makeRamp() {
 }
 
 /* ---------- Pickups ---------- */
-let coffeeGeo: THREE.BufferGeometry | null = null;
-let coffeeMat: THREE.Material | null = null;
+const pickupIcons = new Map<string, THREE.MeshBasicMaterial>();
 
-/** One mesh per cup: the parts are merged into a single vertex-coloured geometry. */
-export function makeCoffee() {
-  if (!coffeeGeo) {
-    const part = (geo: THREE.BufferGeometry, color: string, m: THREE.Matrix4) => {
-      const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(m);
-      const c = new THREE.Color(color);
-      const n = g.attributes.position.count;
-      const arr = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
-      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-      g.deleteAttribute('uv');
-      return g;
-    };
-    const at = (x: number, y: number, z = 0) => new THREE.Matrix4().makeTranslation(x, y, z);
-    const handle = new THREE.TorusGeometry(0.13, 0.04, 6, 12);
-    coffeeGeo = mergeGeometries([
-      part(new THREE.CylinderGeometry(0.3, 0.24, 0.55, 14), '#f5efe6', at(0, 0)),
-      part(new THREE.CylinderGeometry(0.31, 0.27, 0.22, 14), '#9a6431', at(0, -0.02)),
-      part(new THREE.CylinderGeometry(0.33, 0.33, 0.08, 14), '#3b2a20', at(0, 0.31)),
-      part(handle, '#f5efe6', at(0.32, 0.02)),
-    ])!;
-    coffeeGeo.scale(0.8, 0.8, 0.8);
-    coffeeMat = applyBend(
-      new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#ffcf8a', emissiveIntensity: 0.28, roughness: 0.4 }),
-    );
+function pickupIcon(name: string, color: string) {
+  let material = pickupIcons.get(name);
+  if (!material) {
+    const texture = new THREE.TextureLoader().load('/icons8/' + name + '.png');
+    texture.colorSpace = THREE.SRGBColorSpace;
+    material = applyBend(new THREE.MeshBasicMaterial({
+      map: texture, color, transparent: true, depthWrite: false, toneMapped: false,
+    }));
+    pickupIcons.set(name, material);
   }
+  return material;
+}
+
+export function makeCoffee() {
   const g = new THREE.Group();
-  const spin = new THREE.Mesh(coffeeGeo, coffeeMat!);
-  spin.name = 'spin';
-  g.add(spin);
+  g.add(mesh(plane(.63,.63), pickupIcon('cup','#ffdb97')));
   return g;
 }
 
@@ -599,7 +584,8 @@ export function makePower(kind: string) {
   const g = new THREE.Group();
   const spin = new THREE.Group();
   spin.name = 'spin';
-  const face = texMat(labelTex(look.icon, { bg: '#071015', fg: look.color, w: 256, h: 256, border: look.color, size: 120 }), { emissive: true });
+  const face = std('#14232c');
+  g.add(mesh(plane(.72,.72),pickupIcon(kind,look.color),0,0,.7));
   spin.add(mesh(box(0.85, 0.85, 0.85), face));
   spin.add(new THREE.LineSegments(new THREE.EdgesGeometry(box(0.92, 0.92, 0.92)), applyBend(new THREE.LineBasicMaterial({ color: look.color, toneMapped: false }))));
   g.add(spin);

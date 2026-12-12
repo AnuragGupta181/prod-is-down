@@ -81,6 +81,7 @@ export function Menu({ onPlay, onOpen }: { onPlay: (incident: boolean) => void; 
         <a className="controls__group classic-link" href="/classic/">
           Play the 2D classic
         </a>
+        <a className="controls__group classic-link" href="https://icons8.com/" target="_blank" rel="noreferrer">Icons by Icons8</a>
       </div>
     </div>
   );
