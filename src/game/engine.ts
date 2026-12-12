@@ -5,7 +5,6 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
-  AI_CHATTER,
   BADGES,
   LANES,
   LEVELS,
@@ -90,10 +89,21 @@ export class Engine {
       lamps.setMatrixAt(row, new THREE.Matrix4().makeTranslation(0, .65 + row * .23, .34));
     }
     group.add(lamps);
+    const beacon = new THREE.Mesh(box(.11,.1,.04),glow('#ffc369'));
+    beacon.position.set(.19,1.92,.34);
+    group.add(beacon);
+    const fan = new THREE.Group();
+    fan.position.set(0,.33,.35);
+    for(let blade=0;blade<3;blade++) {
+      const vane = new THREE.Mesh(box(.35,.05,.02),std('#a0b1ba'));
+      vane.rotation.z = blade*Math.PI/3;
+      fan.add(vane);
+    }
+    group.add(fan);
     group.position.set(LANES[rack.lane] + (index === 0 ? -1 : 1), index === 2 ? TRAIN_H : 0, -rack.distance);
     group.visible = false;
     this.scene.add(group);
-    return {group, lamps};
+    return {group, lamps, beacon, fan, bootAt:-1};
   });
   private rackSigns = RACKS.map((rack, index) => {
     const sign = new THREE.Mesh(plane(4, 1), this.offlineSigns[index]);
@@ -143,7 +153,6 @@ export class Engine {
   private countdown = 0;
   private hudT = 0;
   private statusT = 0;
-  private chatterT = 12;
   private shake = 0;
   private timeScale = 1;
   private revives = 0;
@@ -389,7 +398,7 @@ export class Engine {
     this.recovered = 0;
     this.alarmBeat = -1;
     this.pagerUntil = 0;
-    this.terminals.forEach(t => { t.group.visible = incident; t.lamps.material = glow('#ff9955'); });
+    this.terminals.forEach(t => { t.group.visible = incident; t.bootAt = -1; t.lamps.count = 0; t.beacon.material = glow('#ffc369'); });
     this.rackSigns.forEach((s,i) => { s.position.set(LANES[RACKS[i].lane], i === 2 ? 6 : 3.9, -RACKS[i].distance); s.visible = incident; s.material = this.offlineSigns[i]; });
     unlockAudio();
     this.resetRun();
@@ -746,13 +755,6 @@ export class Engine {
     this.animateRun(dt, this.speed / 18);
     this.placePlayer();
 
-    // Ambient AI chatter
-    this.chatterT -= dt;
-    if (this.chatterT <= 0) {
-      this.chatterT = 18 + Math.random() * 14;
-      pushToast(AI_CHATTER[(Math.random() * AI_CHATTER.length) | 0], 'ai');
-    }
-
     // HUD at ~12 Hz
     this.hudT -= dt;
     this.statusT -= dt;
@@ -778,6 +780,8 @@ export class Engine {
     const aligned = Math.abs(this.x - LANES[rack.lane]) < .9;
     const actionOK = rack.action === 'switch' || (rack.action === 'slide' ? this.slideT > 0 : this.y >= TRAIN_H - .25);
     if (aligned && actionOK) {
+      this.terminals[this.recovered].bootAt = this.ledT;
+      this.terminals[this.recovered].beacon.material = glow('#77ffa9');
       this.terminals[this.recovered].lamps.material = glow('#77ffa9');
       this.rackSigns[this.recovered].material = this.onlineSign;
       if (this.recovered === 2) {
@@ -1274,14 +1278,22 @@ export class Engine {
 
   private updateLeds(dt: number) {
     this.ledT += dt;
-    // Scroll LED textures slowly so racks look alive
-    for (let i = 0; i < this.rackMats.length; i++) {
-      const m = this.rackMats[i].map!;
-      if (Math.floor(this.ledT * 4 + i) % 3 === 0) m.offset.y = Math.floor(this.ledT * 2 + i) * 0.0625;
-    }
     const repaired = this.incident && this.mode !== 'menu' ? this.recovered : 0;
     this.hemi.intensity = 1.1 + repaired * .55;
-    for (const mat of this.rackMats) mat.color.set(repaired ? ['','#a5d7be','#acedd0','#baffce'][repaired] : '#9ab0bb');
+    const activity = this.rackMats[this.rackMats.length-1];
+    activity.color.set(Math.sin(this.ledT*3) > .8 ? '#a0efb0' : '#375442');
+    for (const mat of this.rackMats) {
+      if (mat !== activity) mat.color.set(['#9ab0bb','#a5d7be','#acedd0','#baffce'][repaired]);
+    }
+    for (const terminal of this.terminals) {
+      if (!terminal.group.visible) continue;
+      const online = terminal.bootAt >= 0;
+      terminal.beacon.scale.setScalar(online ? .65 : 1 + .35*Math.sin(this.ledT*3));
+      if (online) {
+        terminal.lamps.count = Math.min(5,1+Math.floor((this.ledT-terminal.bootAt)*12));
+        terminal.fan.rotation.z += dt*14;
+      }
+    }
     // Incident lighting
     const lv = LEVELS[this.levelIndex];
     const severe = this.mode === 'playing' && this.levelIndex >= 2;
@@ -1301,7 +1313,7 @@ export class Engine {
     this.hemi.color.lerp(hemiTarget, Math.min(1, dt * 2));
     this.sun.position.set(-6, 14, -this.d + 8);
     this.sun.target.position.set(0, 0, -this.d - 10);
-    bend.uCurve.value = Math.sin(this.d / 260) * 0.0011;
+    bend.uCurve.value = (this.track.tutorial || this.incident) && this.d < 220 ? 0 : Math.sin(this.d / 260) * 0.0011;
   }
 
   private updateCamera(dt: number) {

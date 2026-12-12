@@ -106,9 +106,9 @@ const OBST_SHAPE: Record<Exclude<ObstacleKind, 'train'>, { len: number; yMin: nu
 };
 
 const HINTS: Partial<Record<ObstacleKind, string>> = {
-  rm: 'Swipe up or press ↑ to jump over rm -rf /',
-  push: 'Swipe down or press ↓ to slide under git push --force',
-  deploy: 'Swipe left or right to dodge the Friday deploy',
+  rm: '↑ Jump',
+  push: '↓ Slide',
+  deploy: '← → Change lane',
   train: 'Run up the ramp to surf on the deploy pipeline',
   ghost: 'Ghosts float: jump over or slide under',
   halluc: 'Hallucinated imports pop out of the floor. Jump!',
@@ -149,12 +149,20 @@ export class Track {
 
   incidentLayout() {
     this.reset(Infinity, false);
-    for (let d = 46, row = 0; d < RACKS[2].distance; d += 48, row++) {
+    this.addObstacle('rm',1,42);
+    this.coffeeArc(1,42);
+    this.addObstacle('push',1,86);
+    this.coffeeLine(1,81,5,.55);
+    this.addObstacle('deploy',1,126);
+    this.coffeeLine(0,119,6);
+    for (let d = 226, row = 0; d < RACKS[2].distance; d += 48, row++) {
       if (RACKS.some(r => Math.abs(d - r.distance) < 52)) continue;
       this.addObstacle(row % 2 ? 'rm' : 'deploy', row % 3, d);
-      this.coffeeLine((row + 1) % 3, d - 8, 4);
+      if (row % 2) this.coffeeArc(row % 3,d);
+      else this.coffeeLine((row + 1) % 3, d - 8, 4);
     }
     this.addObstacle('push', RACKS[1].lane, RACKS[1].distance);
+    this.coffeeLine(RACKS[1].lane,RACKS[1].distance-4,4,.55);
     this.addTrain(RACKS[2].lane, RACKS[2].distance - 4, 2, 0, 24, true);
     for (const r of RACKS) this.coffeeLine(r.lane, r.distance - 40, 5);
   }
@@ -398,7 +406,8 @@ export class Track {
     lanes.forEach((lane, i) => {
       const kind = kinds[i];
       this.addObstacle(kind, lane, d);
-      if (kind === 'rm' && Math.random() < 0.5) this.coffeeArc(lane, d);
+      if (kind === 'push') this.coffeeLine(lane,d-4,4,.55);
+      if (kind === 'rm') this.coffeeArc(lane, d);
     });
     const open = [0, 1, 2].filter((l) => !lanes.includes(l) && free.includes(l));
     if (open.length && Math.random() < 0.7) this.coffeeLine(open[(Math.random() * open.length) | 0], d - 8, 6);

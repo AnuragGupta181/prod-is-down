@@ -240,18 +240,31 @@ function rackTex(seed: number) {
   g.fillRect(0, 0, 128, 256);
   let r = seed * 9301 + 49297;
   const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
-  for (let y = 6; y < 250; y += 16) {
-    g.fillStyle = '#16212a';
-    g.fillRect(6, y, 116, 12);
-    g.fillStyle = '#1f2e39';
-    g.fillRect(6, y, 116, 2);
-    for (let x = 12; x < 60; x += 9) {
-      const p = rnd();
-      g.fillStyle = p > 0.85 ? '#ff5a4f' : p > 0.6 ? '#ffb547' : p > 0.25 ? '#39ff88' : '#0b2a18';
-      g.fillRect(x, y + 4, 4, 4);
+  // A single cabinet face: frame, removable sleds, patch panel and blanks.
+  const rect = (x:number,y:number,w:number,h:number,color:string) => {
+    g.fillStyle=color;
+    g.fillRect(x,y,w,h);
+  };
+  for (const x of [2,121]) rect(x,0,4,256,'#647079');
+  for (let y=7; y<246; y+=20) {
+    rect(9,y,110,18,'#45515a');
+    rect(10,y+2,108,15,'#27323a');
+    if (rnd()<.2) continue;
+    if (y<50) {
+      for (let port=0;port<10;port++) rect(14+port*10,y+5,7,6,'#0a1016');
+      for (let j=0;j<3;j++) {
+        const x=16+j*25;
+        g.beginPath(); g.moveTo(x,y+8); g.bezierCurveTo(x,y+26,x+16,y+26,x+16,y+8);
+        g.strokeStyle=['#528699','#a28150','#648284'][j]; g.lineWidth=2; g.stroke();
+      }
+    } else {
+      for (const x of [14,62]) {
+        rect(x,y+3,44,11,'#121b21');
+        rect(x+4,y+4,4,9,'#96a2a6');
+        for(let slot=0;slot<6;slot++) rect(x+14+slot*4,y+5,2,6,'#39444a');
+      }
+      rect(111,y+6,3,3,rnd()>.55?'#88c99e':'#32463b');
     }
-    g.fillStyle = '#0a0f13';
-    for (let x = 70; x < 116; x += 6) g.fillRect(x, y + 3, 3, 7);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -390,53 +403,40 @@ export function makePlayer(hoodieColor: string): PlayerRig {
 }
 
 /* ---------- Obstacles ---------- */
-const LANE_HALF = 1.05;
-
 export function makeRm() {
-  // Low barrier: jump over it
   const g = new THREE.Group();
-  const face = texMat(labelTex('rm -rf /', { bg: '#2a0b0a', fg: '#ff6b5f', w: 512, h: 128, border: '#ff5a4f' }), { emissive: true });
-  const legM = std('#3a4650', { metal: 0.5, rough: 0.4 });
-  g.add(mesh(box(LANE_HALF * 2, 0.55, 0.22), std('#c8322a', { emissive: '#ff3b30', ei: 0.25 }), 0, 0.82, 0));
-  const plate = mesh(plane(LANE_HALF * 2 - 0.08, 0.5), face, 0, 0.82, -0.115);
-  plate.rotation.y = Math.PI;
-  g.add(plate);
-  const front = mesh(plane(LANE_HALF * 2 - 0.08, 0.5), face, 0, 0.82, 0.115);
-  g.add(front);
-  g.add(mesh(box(0.14, 0.6, 0.14), legM, -0.85, 0.3, 0));
-  g.add(mesh(box(0.14, 0.6, 0.14), legM, 0.85, 0.3, 0));
-  g.add(mesh(box(0.6, 0.06, 0.5), legM, -0.85, 0.03, 0));
-  g.add(mesh(box(0.6, 0.06, 0.5), legM, 0.85, 0.03, 0));
-  for (const x of [-0.7, 0.7]) g.add(mesh(sphere(0.08, 8), glow('#ff5a4f'), x, 1.14, 0));
-  // Face the player (player looks toward -z, sees the +z side)
-  front.rotation.y = 0;
+  const steel = std('#58646a', {metal:.55});
+  g.add(mesh(box(2.08,.13,.4),steel,0,.62,0));
+  for (const x of [-.92,.92]) {
+    g.add(mesh(box(.18,.66,.4),steel,x,.33,0));
+    g.add(mesh(box(.19,.4,.4),glow('#ffc365'),x,.9,0));
+  }
+  for (let i=0;i<4;i++) {
+    const cable = mesh(cyl(.085,.085,1.8,10),std(i%2?'#27363f':'#855834'),0,.77+i%2*.16,(Math.floor(i/2)-.5)*.17);
+    cable.rotation.z=Math.PI/2;
+    g.add(cable);
+  }
   return mergeStatic(g);
 }
 
 export function makePush() {
-  // Overhead beam: slide under it
   const g = new THREE.Group();
-  const post = std('#2b3640', { metal: 0.6, rough: 0.35 });
-  g.add(mesh(box(0.16, 2.9, 0.16), post, -1.05, 1.45, 0));
-  g.add(mesh(box(0.16, 2.9, 0.16), post, 1.05, 1.45, 0));
-  g.add(mesh(box(2.3, 1.05, 0.28), std('#b0244a', { emissive: '#ff3b6b', ei: 0.3 }), 0, 1.95, 0));
-  const face = texMat(labelTex('git push\n--force', { bg: '#2a0716', fg: '#ff7a92', w: 512, h: 220, border: '#ff4f79', size: 84 }), { emissive: true });
-  g.add(mesh(plane(2.18, 0.95), face, 0, 1.95, 0.145));
-  g.add(mesh(box(2.3, 0.06, 0.3), glow('#ff4f79'), 0, 1.4, 0));
+  for (const x of [-1.1,1.1]) g.add(mesh(box(.08,2.6,.18),std('#677680'),x,1.3,0));
+  for(let i=0;i<7;i++) g.add(mesh(box(2.12,.15,.32),std(i%2?'#637582':'#465762'),0,1.5+i*.15,0));
+  g.add(mesh(box(2.14,.08,.34),glow('#ffc365'),0,1.39,0));
   return mergeStatic(g);
 }
 
 export function makeDeploy() {
-  // Tall wall: change lanes
   const g = new THREE.Group();
-  g.add(mesh(box(2.2, 3.4, 0.9), std('#2c2412', { rough: 0.6 }), 0, 1.7, 0));
-  g.add(mesh(box(2.3, 0.3, 1.0), std('#ffb547', { emissive: '#ffb547', ei: 0.35 }), 0, 3.3, 0));
-  const face = texMat(
-    labelTex('FRIDAY\n5PM\nDEPLOY', { bg: '#1d1406', fg: '#ffb547', w: 256, h: 384, border: '#ffb547', size: 66, stripes: '#2a1e08' }),
-    { emissive: true },
-  );
-  g.add(mesh(plane(2.0, 3.0), face, 0, 1.65, 0.46));
-  for (const x of [-0.8, 0.8]) g.add(mesh(sphere(0.12, 8), glow('#ff5a4f'), x, 3.55, 0));
+  for(const x of [-.83,.83]) {
+    const wheel=mesh(cyl(.19,.19,.16,12),std('#77858b'),x,.19,.3);
+    wheel.rotation.z=Math.PI/2;
+    g.add(wheel);
+  }
+  g.add(mesh(box(2.1,3,.9),std('#424f58'),0,1.9,0));
+  g.add(mesh(plane(1.85,2.74),texMat(rackTex(7)),0,1.9,.46));
+  g.add(mesh(box(2.2,.14,.96),std('#dc9653'),0,.41,0));
   return mergeStatic(g);
 }
 
@@ -457,8 +457,6 @@ export function makeGhost() {
   const eye = std('#0b0f1a');
   inner.add(mesh(box(0.14, 0.2, 0.05), eye, -0.2, 1.8, 0.58));
   inner.add(mesh(box(0.14, 0.2, 0.05), eye, 0.2, 1.8, 0.58));
-  const tag = texMat(labelTex('works on my machine', { bg: '#0b1222', fg: '#e4edff', w: 512, h: 80, border: '#9fb4ff' }), { emissive: true });
-  inner.add(mesh(plane(1.9, 0.3), tag, 0, 2.6, 0));
   g.add(inner);
   return g;
 }
@@ -468,15 +466,7 @@ export function makeHalluc() {
   const g = new THREE.Group();
   const inner = new THREE.Group();
   inner.name = 'glitch';
-  const face = texMat(labelTex('import\nmagic', { bg: '#04161c', fg: '#5ee7ff', w: 256, h: 256, border: '#5ee7ff', size: 64 }), { emissive: true });
-  const crate = new THREE.Mesh(box(1.5, 1.2, 1.2), [
-    std('#0b2a33', { emissive: '#5ee7ff', ei: 0.2 }),
-    std('#0b2a33', { emissive: '#5ee7ff', ei: 0.2 }),
-    std('#0b2a33', { emissive: '#5ee7ff', ei: 0.2 }),
-    std('#0b2a33', { emissive: '#5ee7ff', ei: 0.2 }),
-    face,
-    face,
-  ]);
+  const crate = new THREE.Mesh(box(1.5,1.2,1.2),std('#19444b'));
   crate.position.y = 0.6;
   inner.add(crate);
   inner.add(mesh(box(1.6, 0.05, 1.3), glow('#5ee7ff'), 0, 1.22, 0));
@@ -506,12 +496,9 @@ export function makeTrain(cars: number, moving: boolean) {
     car.add(mesh(box(2.34, 0.18, CAR_LEN - 0.3), glow(c.stripe), 0, 1.2, 0));
     car.add(mesh(box(2.2, 0.15, CAR_LEN - 0.6), std('#0e1419', { metal: 0.6, rough: 0.3 }), 0, TRAIN_H - 0.05, 0));
     car.add(mesh(box(2.0, 0.4, CAR_LEN - 1), std('#11181e'), 0, 0.2, 0));
-    const side = texMat(labelTex(c.label, { bg: c.body, fg: c.stripe, w: 512, h: 128, size: 72 }), { emissive: true });
-    const sL = mesh(plane(4, 1), side, -1.16, 2.2, 0);
-    sL.rotation.y = -Math.PI / 2;
-    const sR = mesh(plane(4, 1), side, 1.16, 2.2, 0);
-    sR.rotation.y = Math.PI / 2;
-    car.add(sL, sR);
+    for(const x of [-1.16,1.16]) {
+      for(const z of [-3,-1,1,3]) car.add(mesh(box(.04,.7,1.3),std('#182830'),x,2.2,z));
+    }
     for (const zz of [-CAR_LEN / 2 + 1.5, CAR_LEN / 2 - 1.5]) {
       car.add(mesh(cyl(0.32, 0.32, 2.1, 10), std('#222', { metal: 0.5 }), 0, 0.32, zz));
     }
@@ -520,18 +507,7 @@ export function makeTrain(cars: number, moving: boolean) {
     g.add(car);
   }
   // Front face
-  const front = texMat(
-    labelTex(moving ? 'INCOMING\nDEPLOY' : 'CI/CD', {
-      bg: moving ? '#2a0806' : '#0d1a26',
-      fg: moving ? '#ff5a4f' : '#5ee7ff',
-      w: 256,
-      h: 256,
-      size: 52,
-      border: moving ? '#ff5a4f' : '#5ee7ff',
-    }),
-    { emissive: true },
-  );
-  g.add(mesh(plane(1.6, 1.3), front, 0, 2.25, 0.01));
+  g.add(mesh(box(1.75,.78,.1),std('#14232d'),0,2.25,.02));
   const lamp = glow(moving ? '#fff3c4' : '#9fe8ff');
   g.add(mesh(sphere(0.16, 10), lamp, -0.75, 0.95, 0.05));
   g.add(mesh(sphere(0.16, 10), lamp, 0.75, 0.95, 0.05));
@@ -680,10 +656,13 @@ export function makeChunk(seed: number, ledMats: THREE.Material[]) {
       const rack = new THREE.Group();
       rack.position.set(side * 7.4, 0, z);
       rack.add(mesh(box(2, 5.6, 7.6), std('#151c22', { rough: 0.6, metal: 0.3 }), 0, 2.8, 0));
-      const front = new THREE.Mesh(plane(7.2, 5.2), ledMats[(seed + i + (side > 0 ? 3 : 0)) % ledMats.length]);
+      const front = new THREE.Mesh(plane(7.2, 5.2), ledMats[(seed + i + (side > 0 ? 3 : 0)) % (ledMats.length - 1)]);
       front.position.set(-side * 1.01, 2.8, 0);
       front.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
       rack.add(front);
+      if (i % 3 === 0) {
+        rack.add(mesh(box(.04,.038,.08),ledMats[ledMats.length - 1],-side*1.035,3.8,1.5));
+      }
       rack.add(mesh(box(2.1, 0.12, 7.7), glow(i % 2 ? '#1f6b45' : '#173f2c'), 0, 5.66, 0));
       g.add(rack);
     }
@@ -715,9 +694,10 @@ export function makeRackMaterials() {
     const t = rackTex(i + 1).clone();
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(4, 1.4);
+    t.repeat.set(4, 1);
     t.needsUpdate = true;
     mats.push(applyBend(new THREE.MeshBasicMaterial({ map: t, color: '#9ab0bb' })));
   }
+  mats.push(glow('#8dd3a1') as THREE.MeshBasicMaterial);
   return mats;
 }
