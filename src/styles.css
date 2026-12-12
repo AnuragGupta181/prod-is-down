@@ -1327,3 +1327,10 @@ hr {
 .menu .btn--primary:hover { background: #ffce7b; }
 .menu__row, .hud__right { gap: 8px; }
 .menu__row .btn, .hud__right .icon-btn { min-width: 44px; min-height: 44px; }
+
+.title,.report__score,.mission-result h2,.menu .btn--primary,.hud__value {font-family:'Orbitron Variable',var(--mono);font-style:normal}
+.menu .title{font-style:normal;font-size:clamp(42px,6.7vw,84px);letter-spacing:-.065em}
+.menu__actions .endless{width:100%;color:var(--cyan);border-color:#34616b}
+.pager-panel{display:flex;gap:12px;align-items:center;position:absolute;bottom:max(18px,var(--safe-b));left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;padding:10px 16px;background:#071319f2;border:1px solid #42777b;border-radius:10px;font:600 clamp(11px,2vw,14px) var(--mono);color:#e2fff6}
+.pager-panel b{display:block;color:var(--cyan);font-size:10px;letter-spacing:.12em}
+.pager-face{background:#acf7ba;color:#102520;padding:6px;border:3px solid #536772;border-radius:6px;white-space:nowrap}

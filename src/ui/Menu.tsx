@@ -5,12 +5,12 @@ import { Icon } from './icons';
 import type { SheetKind } from './Sheets';
 import { Goals } from './Goals';
 
-export function Menu({ onPlay, onOpen }: { onPlay: () => void; onOpen: (k: SheetKind) => void }) {
+export function Menu({ onPlay, onOpen }: { onPlay: (incident: boolean) => void; onOpen: (k: SheetKind) => void }) {
   const save = useStore(saveStore);
-  const play = () => {
+  const play = (incident: boolean) => {
     unlockAudio();
     sfx.click();
-    onPlay();
+    onPlay(incident);
   };
   return (
     <div className="menu">
@@ -22,15 +22,16 @@ export function Menu({ onPlay, onOpen }: { onPlay: () => void; onOpen: (k: Sheet
           PROD IS DOWN
         </h1>
         <p className="menu__lede">
-          Dodge deploy trains, ride the rooftops and grab coffee. The server hall is on fire.
+          Three racks offline. Follow your pager through Cache Central to bring them back online in a one-minute shift.
         </p>
       </header>
 
       <div className="menu__actions enter" style={{ ['--i' as string]: 1 }}>
-        <button className="btn btn--primary btn--xl" onClick={play} autoFocus>
+        <button className="btn btn--primary btn--xl" onClick={() => play(true)} autoFocus>
           <Icon name="play" size={22} />
-          Start run
+          Recover Cache Central
         </button>
+        <button className="btn btn--ghost endless" onClick={() => play(false)}>Endless Run →</button>
         <div className="menu__row">
           <button className="btn btn--ghost" onClick={() => onOpen('wardrobe')}>
             <Icon name="shirt" /> Wardrobe
