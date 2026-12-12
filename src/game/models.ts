@@ -1,0 +1,689 @@
+// Procedural low-poly models, shared materials, label textures and the curved-world shader.
+import { LANES } from './data';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+/* ---------- Curved world: bends geometry down and sideways with view distance ---------- */
+export const bend = {
+  uBend: { value: 0.0016 },
+  uCurve: { value: 0 },
+};
+
+export function applyBend<T extends THREE.Material>(m: T): T {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uBend = bend.uBend;
+    shader.uniforms.uCurve = bend.uCurve;
+    shader.vertexShader =
+      'uniform float uBend;\nuniform float uCurve;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        {
+          float bz = min(0.0, mvPosition.z);
+          mvPosition.y -= bz * bz * uBend;
+          mvPosition.x += bz * bz * uCurve;
+          gl_Position = projectionMatrix * mvPosition;
+        }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'bend';
+  return m;
+}
+
+
+/**
+ * Merge every static mesh in a group into one mesh per material to cut draw calls.
+ * Meshes with multi-materials, names or non-indexed-compatible attributes are kept as they are.
+ */
+export function mergeStatic<T extends THREE.Object3D>(group: T): T {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const remove: THREE.Mesh[] = [];
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material) || m.name) return;
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+    for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(key)) g.deleteAttribute(key);
+    const list = buckets.get(m.material) ?? [];
+    list.push(g);
+    buckets.set(m.material, list);
+    remove.push(m);
+  });
+  for (const m of remove) m.parent?.remove(m);
+  // Drop groups that are now empty
+  const empty: THREE.Object3D[] = [];
+  group.traverse((o) => {
+    if (o !== group && o.type === 'Group' && o.children.length === 0) empty.push(o);
+  });
+  for (const e of empty) e.parent?.remove(e);
+  for (const [mat, geos] of buckets) {
+    const merged = mergeGeometries(geos, false);
+    if (merged) group.add(new THREE.Mesh(merged, mat));
+    geos.forEach((g) => g.dispose());
+  }
+  return group;
+}
+
+/* ---------- Materials ---------- */
+const matCache = new Map<string, THREE.Material>();
+
+export function std(color: string, opts: { emissive?: string; ei?: number; rough?: number; metal?: number; flat?: boolean } = {}) {
+  const key = `s|${color}|${opts.emissive ?? ''}|${opts.ei ?? 0}|${opts.rough ?? 0.7}|${opts.metal ?? 0}|${opts.flat ?? false}`;
+  let m = matCache.get(key);
+  if (!m) {
+    m = applyBend(
+      new THREE.MeshStandardMaterial({
+        color,
+        emissive: opts.emissive ?? '#000000',
+        emissiveIntensity: opts.ei ?? 0,
+        roughness: opts.rough ?? 0.7,
+        metalness: opts.metal ?? 0,
+        flatShading: opts.flat ?? false,
+      }),
+    );
+    matCache.set(key, m);
+  }
+  return m;
+}
+
+export function glow(color: string, opacity = 1) {
+  const key = `g|${color}|${opacity}`;
+  let m = matCache.get(key);
+  if (!m) {
+    m = applyBend(
+      new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, toneMapped: false, depthWrite: opacity >= 1 }),
+    );
+    matCache.set(key, m);
+  }
+  return m;
+}
+
+export function texMat(tex: THREE.Texture, opts: { transparent?: boolean; emissive?: boolean } = {}) {
+  const m = opts.emissive
+    ? new THREE.MeshBasicMaterial({ map: tex, transparent: opts.transparent ?? false, toneMapped: false })
+    : new THREE.MeshStandardMaterial({ map: tex, transparent: opts.transparent ?? false, roughness: 0.6 });
+  return applyBend(m);
+}
+
+/* ---------- Geometry cache ---------- */
+const geoCache = new Map<string, THREE.BufferGeometry>();
+export function box(w: number, h: number, d: number) {
+  const key = `b|${w}|${h}|${d}`;
+  let g = geoCache.get(key);
+  if (!g) {
+    g = new THREE.BoxGeometry(w, h, d);
+    geoCache.set(key, g);
+  }
+  return g;
+}
+export function cyl(rt: number, rb: number, h: number, seg = 12) {
+  const key = `c|${rt}|${rb}|${h}|${seg}`;
+  let g = geoCache.get(key);
+  if (!g) {
+    g = new THREE.CylinderGeometry(rt, rb, h, seg);
+    geoCache.set(key, g);
+  }
+  return g;
+}
+export function sphere(r: number, seg = 12) {
+  const key = `s|${r}|${seg}`;
+  let g = geoCache.get(key);
+  if (!g) {
+    g = new THREE.SphereGeometry(r, seg, Math.max(6, seg * 0.75));
+    geoCache.set(key, g);
+  }
+  return g;
+}
+export function plane(w: number, h: number) {
+  const key = `p|${w}|${h}`;
+  let g = geoCache.get(key);
+  if (!g) {
+    g = new THREE.PlaneGeometry(w, h);
+    geoCache.set(key, g);
+  }
+  return g;
+}
+
+function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  return m;
+}
+
+/* ---------- Canvas label textures ---------- */
+const texCache = new Map<string, THREE.CanvasTexture>();
+const FONT = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+export function labelTex(
+  text: string,
+  o: { bg?: string; fg?: string; w?: number; h?: number; size?: number; border?: string; stripes?: string } = {},
+) {
+  const key = JSON.stringify([text, o]);
+  const hit = texCache.get(key);
+  if (hit) return hit;
+  const w = o.w ?? 512;
+  const h = o.h ?? 128;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d')!;
+  if (o.bg) {
+    g.fillStyle = o.bg;
+    g.fillRect(0, 0, w, h);
+  }
+  if (o.stripes) {
+    g.save();
+    g.fillStyle = o.stripes;
+    for (let x = -h; x < w + h; x += 56) {
+      g.beginPath();
+      g.moveTo(x, h);
+      g.lineTo(x + 28, h);
+      g.lineTo(x + 28 + h, 0);
+      g.lineTo(x + h, 0);
+      g.fill();
+    }
+    g.restore();
+  }
+  if (o.border) {
+    g.strokeStyle = o.border;
+    g.lineWidth = Math.max(6, h * 0.06);
+    g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, w - g.lineWidth, h - g.lineWidth);
+  }
+  g.fillStyle = o.fg ?? '#fff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let size = o.size ?? h * 0.5;
+  g.font = `800 ${size}px ${FONT}`;
+  while (g.measureText(text).width > w * 0.9 && size > 10) {
+    size -= 2;
+    g.font = `800 ${size}px ${FONT}`;
+  }
+  const lines = text.split('\n');
+  lines.forEach((line, i) => g.fillText(line, w / 2, h / 2 + (i - (lines.length - 1) / 2) * size * 1.1));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  texCache.set(key, t);
+  return t;
+}
+
+export function radialTex(inner: string, outer = 'rgba(0,0,0,0)', size = 128) {
+  const key = `r|${inner}|${outer}|${size}`;
+  const hit = texCache.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gr.addColorStop(0, inner);
+  gr.addColorStop(1, outer);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  texCache.set(key, t);
+  return t;
+}
+
+/* Rack front: dark panel with rows of LEDs */
+function rackTex(seed: number) {
+  const key = `rack|${seed}`;
+  const hit = texCache.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#0d1419';
+  g.fillRect(0, 0, 128, 256);
+  let r = seed * 9301 + 49297;
+  const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  // A single cabinet face: frame, removable sleds, patch panel and blanks.
+  const rect = (x:number,y:number,w:number,h:number,color:string) => {
+    g.fillStyle=color;
+    g.fillRect(x,y,w,h);
+  };
+  for (const x of [2,121]) rect(x,0,4,256,'#647079');
+  for (let y=7; y<246; y+=20) {
+    rect(9,y,110,18,'#45515a');
+    rect(10,y+2,108,15,'#27323a');
+    if (rnd()<.2) continue;
+    if (y<50) {
+      for (let port=0;port<10;port++) rect(14+port*10,y+5,7,6,'#0a1016');
+      for (let j=0;j<3;j++) {
+        const x=16+j*25;
+        g.beginPath(); g.moveTo(x,y+8); g.bezierCurveTo(x,y+26,x+16,y+26,x+16,y+8);
+        g.strokeStyle=['#528699','#a28150','#648284'][j]; g.lineWidth=2; g.stroke();
+      }
+    } else {
+      for (const x of [14,62]) {
+        rect(x,y+3,44,11,'#121b21');
+        rect(x+4,y+4,4,9,'#96a2a6');
+        for(let slot=0;slot<6;slot++) rect(x+14+slot*4,y+5,2,6,'#39444a');
+      }
+      rect(111,y+6,3,3,rnd()>.55?'#88c99e':'#32463b');
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  texCache.set(key, t);
+  return t;
+}
+
+/* Floor: dark tiles with grid lines */
+export function floorTex() {
+  const key = 'floor';
+  const hit = texCache.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#18222a';
+  g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#1e2a33';
+  g.fillRect(4, 4, 120, 120);
+  g.fillRect(132, 132, 120, 120);
+  g.fillStyle = '#0b1115';
+  g.fillRect(0, 126, 256, 4);
+  g.fillRect(126, 0, 4, 256);
+  g.fillStyle = '#2a3a45';
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) g.fillRect(20 + i * 30, 20 + j * 30, 3, 3);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  texCache.set(key, t);
+  return t;
+}
+
+/* ---------- Player: an on-call developer in a hoodie ---------- */
+export interface PlayerRig {
+  root: THREE.Group;
+  body: THREE.Group;
+  legL: THREE.Group;
+  legR: THREE.Group;
+  armL: THREE.Group;
+  armR: THREE.Group;
+  head: THREE.Group;
+  shield: THREE.Mesh;
+  pagerEyes: THREE.Group;
+  hoodie: THREE.MeshStandardMaterial;
+}
+
+export function makePlayer(hoodieColor: string): PlayerRig {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const hoodie = applyBend(new THREE.MeshStandardMaterial({ color: hoodieColor, roughness: 0.8 }));
+  const pants = std('#1d2a3a');
+  const skin = std('#e0a47a');
+  const hair = std('#1c1410');
+  const shoe = std('#f2f2f2');
+  const sole = std('#ff5a4f');
+  const dark = std('#14181c', { rough: 0.4, metal: 0.3 });
+
+  const leg = (x: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0.95, 0);
+    g.add(mesh(box(0.3, 0.8, 0.32), pants, 0, -0.4, 0));
+    g.add(mesh(box(0.34, 0.18, 0.5), shoe, 0, -0.84, -0.08));
+    g.add(mesh(box(0.35, 0.05, 0.52), sole, 0, -0.94, -0.08));
+    body.add(g);
+    return g;
+  };
+  const legL = leg(-0.2);
+  const legR = leg(0.2);
+
+  const torso = mesh(box(0.8, 0.75, 0.45), hoodie, 0, 1.32, 0);
+  body.add(torso);
+  body.add(mesh(box(0.5, 0.18, 0.05), std('#0a1a10', { emissive: '#39ff88', ei: 0.55 }), 0, 1.35, -0.24)); // chest logo
+  body.add(mesh(box(0.86, 0.12, 0.5), hoodie, 0, 0.98, 0)); // hem
+  // Backpack with a glowing laptop edge
+  body.add(mesh(box(0.62, 0.66, 0.24), dark, 0, 1.32, 0.33));
+  body.add(mesh(box(0.5, 0.04, 0.02), glow('#5ee7ff'), 0, 1.55, 0.46));
+
+  const arm = (x: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, 1.62, 0);
+    g.add(mesh(box(0.22, 0.62, 0.24), hoodie, 0, -0.3, 0));
+    g.add(mesh(box(0.18, 0.16, 0.2), skin, 0, -0.66, 0));
+    body.add(g);
+    return g;
+  };
+  const armL = arm(-0.52);
+  const armR = arm(0.52);
+
+  const head = new THREE.Group();
+  head.position.set(0, 1.72, 0);
+  head.add(mesh(box(0.5, 0.5, 0.48), skin, 0, 0.25, 0));
+  // Face (front is -z): tired eyes, eye bags, a flat mouth
+  const ink = std('#101214');
+  head.add(mesh(box(0.08, 0.08, 0.02), ink, -0.11, 0.3, -0.245));
+  head.add(mesh(box(0.08, 0.08, 0.02), ink, 0.11, 0.3, -0.245));
+  head.add(mesh(box(0.1, 0.03, 0.02), std('#b77a58'), -0.11, 0.24, -0.245));
+  head.add(mesh(box(0.1, 0.03, 0.02), std('#b77a58'), 0.11, 0.24, -0.245));
+  head.add(mesh(box(0.14, 0.03, 0.02), ink, 0, 0.13, -0.245));
+  head.add(mesh(box(0.54, 0.18, 0.52), hair, 0, 0.53, 0.02));
+  head.add(mesh(box(0.54, 0.3, 0.12), hair, 0, 0.38, 0.22));
+  head.add(mesh(box(0.56, 0.32, 0.5), hoodie, 0, 0.12, 0.08)); // hood around the neck
+  // Headphones
+  head.add(mesh(box(0.62, 0.06, 0.12), dark, 0, 0.62, 0));
+  head.add(mesh(box(0.1, 0.24, 0.24), dark, -0.3, 0.3, 0));
+  head.add(mesh(box(0.1, 0.24, 0.24), dark, 0.3, 0.3, 0));
+  head.add(mesh(box(0.02, 0.1, 0.1), glow('#39ff88'), -0.36, 0.3, 0));
+  head.add(mesh(box(0.02, 0.1, 0.1), glow('#39ff88'), 0.36, 0.3, 0));
+  body.add(head);
+
+  const shieldMat = applyBend(
+    new THREE.MeshBasicMaterial({
+      color: '#39ff88',
+      wireframe: true,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  const shield = mesh(new THREE.IcosahedronGeometry(1.3, 1), shieldMat, 0, 1.1, 0);
+  shield.visible = false;
+  root.add(shield);
+
+  const pager = new THREE.Group();
+  pager.position.set(0.29, 1.04, 0.27);
+  pager.add(mesh(box(.32,.23,.12), std('#233139'),0,0,0));
+  pager.add(mesh(box(.25,.16,.02), glow('#a6f7af'),0,0,.07));
+  const pagerEyes = new THREE.Group();
+  for (const x of [-.055,.055]) pagerEyes.add(mesh(box(.033,.052,.012), std('#13252a'),x,0,.09));
+  pager.add(pagerEyes);
+  body.add(pager);
+  return { pagerEyes, root, body, legL, legR, armL, armR, head, shield, hoodie: hoodie as THREE.MeshStandardMaterial };
+}
+
+/* ---------- Obstacles ---------- */
+export function makeRm() {
+  const g = new THREE.Group();
+  const steel = std('#58646a', {metal:.55});
+  g.add(mesh(box(2.08,.13,.4),steel,0,.62,0));
+  for (const x of [-.92,.92]) {
+    g.add(mesh(box(.18,.66,.4),steel,x,.33,0));
+    g.add(mesh(box(.19,.4,.4),glow('#ffc365'),x,.9,0));
+  }
+  for (let i=0;i<4;i++) {
+    const cable = mesh(cyl(.085,.085,1.8,10),std(i%2?'#27363f':'#855834'),0,.77+i%2*.16,(Math.floor(i/2)-.5)*.17);
+    cable.rotation.z=Math.PI/2;
+    g.add(cable);
+  }
+  return mergeStatic(g);
+}
+
+export function makePush() {
+  const g = new THREE.Group();
+  for (const x of [-1.1,1.1]) g.add(mesh(box(.08,2.6,.18),std('#677680'),x,1.3,0));
+  for(let i=0;i<7;i++) g.add(mesh(box(2.12,.15,.32),std(i%2?'#637582':'#465762'),0,1.5+i*.15,0));
+  g.add(mesh(box(2.14,.08,.34),glow('#ffc365'),0,1.39,0));
+  return mergeStatic(g);
+}
+
+export function makeDeploy() {
+  const g = new THREE.Group();
+  for(const x of [-.83,.83]) {
+    const wheel=mesh(cyl(.19,.19,.16,12),std('#77858b'),x,.19,.3);
+    wheel.rotation.z=Math.PI/2;
+    g.add(wheel);
+  }
+  g.add(mesh(box(2.1,3,.9),std('#424f58'),0,1.9,0));
+  g.add(mesh(plane(1.85,2.74),texMat(rackTex(7)),0,1.9,.46));
+  g.add(mesh(box(2.2,.14,.96),std('#dc9653'),0,.41,0));
+  return mergeStatic(g);
+}
+
+export function makeGhost() {
+  // Floating ghost at chest height: jump over or slide under
+  const g = new THREE.Group();
+  const bodyM = applyBend(
+    new THREE.MeshStandardMaterial({ color: '#e4edff', emissive: '#9fb4ff', emissiveIntensity: 0.5, transparent: true, opacity: 0.88, roughness: 0.3 }),
+  );
+  const inner = new THREE.Group();
+  inner.name = 'bob';
+  inner.add(mesh(sphere(0.62, 16), bodyM, 0, 1.75, 0));
+  inner.add(mesh(cyl(0.62, 0.7, 0.6, 16), bodyM, 0, 1.4, 0));
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    inner.add(mesh(sphere(0.18, 8), bodyM, Math.cos(a) * 0.52, 1.1, Math.sin(a) * 0.52));
+  }
+  const eye = std('#0b0f1a');
+  inner.add(mesh(box(0.14, 0.2, 0.05), eye, -0.2, 1.8, 0.58));
+  inner.add(mesh(box(0.14, 0.2, 0.05), eye, 0.2, 1.8, 0.58));
+  g.add(inner);
+  return g;
+}
+
+export function makeHalluc() {
+  // Glitchy crate: jump
+  const g = new THREE.Group();
+  const inner = new THREE.Group();
+  inner.name = 'glitch';
+  const crate = new THREE.Mesh(box(1.5,1.2,1.2),std('#19444b'));
+  crate.position.y = 0.6;
+  inner.add(crate);
+  inner.add(mesh(box(1.6, 0.05, 1.3), glow('#5ee7ff'), 0, 1.22, 0));
+  g.add(inner);
+  return g;
+}
+
+const TRAIN_COLORS = [
+  { body: '#1b3b5a', stripe: '#5ee7ff', label: 'BUILD' },
+  { body: '#2b2f5a', stripe: '#a7b4ff', label: 'TEST' },
+  { body: '#4a2a14', stripe: '#ffb547', label: 'STAGING' },
+  { body: '#4a1414', stripe: '#ff5a4f', label: 'PROD' },
+];
+
+export const TRAIN_H = 3.2;
+export const CAR_LEN = 9.6;
+
+export function makeTrain(cars: number, moving: boolean) {
+  const g = new THREE.Group();
+  const len = cars * CAR_LEN;
+  for (let i = 0; i < cars; i++) {
+    const c = TRAIN_COLORS[(i + (moving ? 3 : 0)) % TRAIN_COLORS.length];
+    const z = -i * CAR_LEN - CAR_LEN / 2; // front of train at z=0, extends toward -z
+    const car = new THREE.Group();
+    car.position.z = z;
+    car.add(mesh(box(2.3, 2.7, CAR_LEN - 0.4), std(c.body, { rough: 0.5, metal: 0.3 }), 0, 1.75, 0));
+    car.add(mesh(box(2.34, 0.18, CAR_LEN - 0.3), glow(c.stripe), 0, 1.2, 0));
+    car.add(mesh(box(2.2, 0.15, CAR_LEN - 0.6), std('#0e1419', { metal: 0.6, rough: 0.3 }), 0, TRAIN_H - 0.05, 0));
+    car.add(mesh(box(2.0, 0.4, CAR_LEN - 1), std('#11181e'), 0, 0.2, 0));
+    for(const x of [-1.16,1.16]) {
+      for(const z of [-3,-1,1,3]) car.add(mesh(box(.04,.7,1.3),std('#182830'),x,2.2,z));
+    }
+    for (const zz of [-CAR_LEN / 2 + 1.5, CAR_LEN / 2 - 1.5]) {
+      car.add(mesh(cyl(0.32, 0.32, 2.1, 10), std('#222', { metal: 0.5 }), 0, 0.32, zz));
+    }
+    car.children[car.children.length - 1].rotation.z = Math.PI / 2;
+    car.children[car.children.length - 2].rotation.z = Math.PI / 2;
+    g.add(car);
+  }
+  // Front face
+  g.add(mesh(box(1.75,.78,.1),std('#14232d'),0,2.25,.02));
+  const lamp = glow(moving ? '#fff3c4' : '#9fe8ff');
+  g.add(mesh(sphere(0.16, 10), lamp, -0.75, 0.95, 0.05));
+  g.add(mesh(sphere(0.16, 10), lamp, 0.75, 0.95, 0.05));
+  if (moving) {
+    const beam = mesh(
+      plane(2.2, 14),
+      applyBend(new THREE.MeshBasicMaterial({ map: radialTex('rgba(255,240,200,0.35)'), transparent: true, depthWrite: false, toneMapped: false })),
+      0,
+      0.03,
+      7,
+    );
+    beam.rotation.x = -Math.PI / 2;
+    g.add(beam);
+  }
+  g.userData.len = len;
+  return mergeStatic(g);
+}
+
+export const RAMP_LEN = 7;
+export function makeRamp() {
+  const g = new THREE.Group();
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.lineTo(RAMP_LEN, 0);
+  shape.lineTo(RAMP_LEN, TRAIN_H);
+  shape.lineTo(0, 0);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 2.2, bevelEnabled: false });
+  geo.translate(0, 0, -1.1);
+  const m = new THREE.Mesh(geo, std('#3a4650', { metal: 0.6, rough: 0.35 }));
+  // Shape X runs along the track: rotate so +X maps to -Z (toward the train)
+  m.rotation.y = Math.PI / 2;
+  g.add(m);
+  const stripeMat = glow('#ffb547');
+  for (let i = 0; i < 5; i++) {
+    const t = (i + 0.5) / 5;
+    const s = mesh(box(2.0, 0.04, 0.18), stripeMat, 0, t * TRAIN_H + 0.04, -t * RAMP_LEN);
+    s.rotation.x = Math.atan2(TRAIN_H, RAMP_LEN);
+    g.add(s);
+  }
+  return mergeStatic(g);
+}
+
+/* ---------- Pickups ---------- */
+const pickupIcons = new Map<string, THREE.MeshBasicMaterial>();
+
+function pickupIcon(name: string, color: string) {
+  let material = pickupIcons.get(name);
+  if (!material) {
+    const texture = new THREE.TextureLoader().load('/icons8/' + name + '.png');
+    texture.colorSpace = THREE.SRGBColorSpace;
+    material = applyBend(new THREE.MeshBasicMaterial({
+      map: texture, color, transparent: true, depthWrite: false, toneMapped: false,
+    }));
+    pickupIcons.set(name, material);
+  }
+  return material;
+}
+
+export function makeCoffee() {
+  const g = new THREE.Group();
+  g.add(mesh(plane(.63,.63), pickupIcon('cup','#ffdb97')));
+  return g;
+}
+
+const POWER_LOOK: Record<string, { color: string; icon: string }> = {
+  shield: { color: '#39ff88', icon: '✓' },
+  magnet: { color: '#5ee7ff', icon: '{ }' },
+  double: { color: '#ffb547', icon: '2X' },
+  boost: { color: '#ff5a4f', icon: '⚡' },
+};
+
+export function makePower(kind: string) {
+  const look = POWER_LOOK[kind];
+  const g = new THREE.Group();
+  const spin = new THREE.Group();
+  spin.name = 'spin';
+  const face = std('#14232c');
+  g.add(mesh(plane(.72,.72),pickupIcon(kind,look.color),0,0,.7));
+  spin.add(mesh(box(0.85, 0.85, 0.85), face));
+  spin.add(new THREE.LineSegments(new THREE.EdgesGeometry(box(0.92, 0.92, 0.92)), applyBend(new THREE.LineBasicMaterial({ color: look.color, toneMapped: false }))));
+  g.add(spin);
+  const halo = mesh(
+    plane(2, 2),
+    applyBend(new THREE.MeshBasicMaterial({ map: radialTex(hexA(look.color, 0.5)), transparent: true, depthWrite: false, toneMapped: false })),
+  );
+  g.add(halo);
+  return g;
+}
+
+function hexA(hex: string, a: number) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/* ---------- Environment chunk: floor, rails, server racks, ceiling lights ---------- */
+export const CHUNK_LEN = 48;
+
+export function makeChunk(seed: number, ledMats: THREE.Material[]) {
+  const g = new THREE.Group();
+  const floor = new THREE.Mesh(plane(13, CHUNK_LEN), applyBend(new THREE.MeshStandardMaterial({ map: floorTex(), roughness: 0.85 })));
+  const ft = (floor.material as THREE.MeshStandardMaterial).map!;
+  ft.repeat.set(4, CHUNK_LEN / 3.25);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.z = -CHUNK_LEN / 2;
+  g.add(floor);
+
+  // Twin rails and shared sleepers make each running lane readable at speed.
+  const steel = std('#80949f', { metal: 0.55, rough: 0.38 });
+  for (const center of LANES) {
+    for (const offset of [-0.74, 0.74]) {
+      g.add(mesh(box(0.1, 0.1, CHUNK_LEN), steel, center + offset, 0.07, -CHUNK_LEN / 2));
+    }
+  }
+  for (let z = 1; z < CHUNK_LEN; z += 2) {
+    g.add(mesh(box(7.4, 0.04, 0.22), std('#413d41'), 0, 0.022, -z));
+  }
+  const routes = [
+    { name: '01   CACHE CENTRAL', color: '#51e8ba' },
+    { name: '02   DEPLOY YARD', color: '#ffc25b' },
+    { name: '03   EDGE TERMINAL', color: '#82baff' },
+  ];
+  const route = routes[Math.floor(seed / 2) % routes.length];
+  for (const side of [-1, 1]) {
+    g.add(mesh(box(0.65, 0.5, CHUNK_LEN), std('#364552'), side * 5.65, 0.25, -CHUNK_LEN / 2));
+    g.add(mesh(box(0.12, 0.03, CHUNK_LEN), glow(route.color), side * 5.36, 0.52, -CHUNK_LEN / 2));
+  }
+
+  // Server racks on both sides
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const z = -i * 8 - 4;
+      const rack = new THREE.Group();
+      rack.position.set(side * 7.4, 0, z);
+      rack.add(mesh(box(2, 5.6, 7.6), std('#151c22', { rough: 0.6, metal: 0.3 }), 0, 2.8, 0));
+      const front = new THREE.Mesh(plane(7.2, 5.2), ledMats[(seed + i + (side > 0 ? 3 : 0)) % (ledMats.length - 1)]);
+      front.position.set(-side * 1.01, 2.8, 0);
+      front.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      rack.add(front);
+      if (i % 3 === 0) {
+        rack.add(mesh(box(.04,.038,.08),ledMats[ledMats.length - 1],-side*1.035,3.8,1.5));
+      }
+      rack.add(mesh(box(2.1, 0.12, 7.7), glow(i % 2 ? '#1f6b45' : '#173f2c'), 0, 5.66, 0));
+      g.add(rack);
+    }
+    // Cable tray along the top
+    g.add(mesh(box(0.8, 0.12, CHUNK_LEN), std('#2a333b', { metal: 0.6 }), side * 5.6, 6.6, -CHUNK_LEN / 2));
+  }
+
+  // Ceiling light bars
+  for (let i = 0; i < 4; i++) {
+    const z = -i * 12 - 6;
+    g.add(mesh(box(9, 0.1, 0.35), glow('#6fae98'), 0, 7.6, z));
+    g.add(mesh(box(0.08, 1.2, 0.08), std('#2a333b'), -4, 8.2, z));
+    g.add(mesh(box(0.08, 1.2, 0.08), std('#2a333b'), 4, 8.2, z));
+  }
+
+  // A status screen hanging over the track every other chunk
+  if (seed % 2 === 0) {
+    const t = labelTex(route.name, { bg: '#101d2b', fg: route.color, w: 1024, h: 160, border: route.color, size: 88 });
+    const screen = mesh(plane(7, 1.1), texMat(t, { emissive: true }), 0, 6.4, -CHUNK_LEN / 2);
+    g.add(screen);
+    g.add(mesh(box(7.3, 1.3, 0.12), std('#0d1216'), 0, 6.4, -CHUNK_LEN / 2 - 0.08));
+  }
+  return mergeStatic(g);
+}
+
+export function makeRackMaterials() {
+  const mats: THREE.MeshBasicMaterial[] = [];
+  for (let i = 0; i < 6; i++) {
+    const t = rackTex(i + 1).clone();
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(4, 1);
+    t.needsUpdate = true;
+    mats.push(applyBend(new THREE.MeshBasicMaterial({ map: t, color: '#9ab0bb' })));
+  }
+  mats.push(glow('#8dd3a1') as THREE.MeshBasicMaterial);
+  return mats;
+}

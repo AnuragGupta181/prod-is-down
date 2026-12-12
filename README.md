@@ -1,73 +1,86 @@
 # Prod Is Down Runner
 
-A pixel-art endless runner about a very bad on-call shift. Production is on fire, you asked the AI for help, and it replied:
+A 3D lane runner about a very bad on-call shift. Production is on fire, you asked the AI for help, and it replied:
 
 > “You’re absolutely right, production is down. Sorry!”
 
-So you run. Dodge bad commands, grab coffee, and stay ahead of the fire for as long as you can.
+So you run through the burning server hall. Switch lanes, jump, slide, surf on deploy pipelines, grab coffee and stay ahead of the fire.
 
 **Play it:** https://prod-is-down.vercel.app
+
+The original 2D pixel version is still playable at [/classic](https://prod-is-down.vercel.app/classic/).
 
 ## How to play
 
 | Action | Keyboard | Touch |
 |---|---|---|
-| Jump | Space, ↑ or W | Tap the game, or the JUMP button |
-| Duck (falls fast when in the air) | ↓ or S | Swipe down, or hold DUCK |
+| Change lane | ← → or A D | Swipe left or right |
+| Jump | ↑, W or Space | Swipe up |
+| Slide (slams down when in the air) | ↓ or S | Swipe down |
 | Pause | P or Esc | Pause button |
 | Mute | M | Sound button |
 
-After a crash, Enter or Space starts a new run.
+Bump into the side of something and you stumble. The fire catches up. Stumble again before it falls back and the run is over. Hit anything head-on and the run is over too.
 
 ## Threats
 
 | Obstacle | What to do |
 |---|---|
-| `rm -rf /` | Jump |
-| Friday 5PM Deploy | Jump. It is tall. |
-| `git push --force` | Duck. It flies at head height. |
-| "works on my machine" | Jump or duck |
-| Hallucinated import | Jump. It flashes a warning, then pops out of the floor. |
+| `rm -rf /` barrier | Jump |
+| `git push --force` beam | Slide under it |
+| Friday 5PM Deploy wall | Change lane |
+| "works on my machine" ghost | Jump over or slide under |
+| Hallucinated import | Jump. It pops out of the floor. |
+| Deploy pipeline | Change lane, or run up the ramp and surf on top. Red ones move toward you. |
 
-## Pickups and scoring
+## Power-ups
 
-- **Coffee:** +10. Grab them close together to build a streak, up to x5.
-- **Tests passed:** a 3-second shield that blocks one hit.
-- **Near miss:** clear an obstacle by a hair for +25.
+| Power-up | Effect |
+|---|---|
+| Tests passed (✓) | Blocks one hit |
+| Autocomplete ({ }) | Pulls nearby coffee to you |
+| Double points (2X) | Doubles your multiplier |
+| Hotfix rush (⚡) | Sprint and smash through everything |
 
-Your score is distance plus bonuses. Best score and badges are saved in your browser.
+## Scoring and progress
 
-## Incident levels
-
-The longer you survive, the worse the incident gets: SEV-3, then SEV-2 at 30 s, SEV-1 at 60 s and SEV-0 at 120 s. Each level speeds up the music, and the fire behind you keeps creeping closer.
-
-The AI also "helps" along the way: it rolls back the wrong service (everything slows down), hands out double points, wrote tests that all assert true, and adds more logging. To the fire.
-
-There are 10 badges to unlock, from First Responder (survive 30 seconds) to Meltdown Survivor (survive 120 seconds).
-
-When you crash, the incident chat shows the AI's reply. You can regenerate it (it does not help) or copy an incident report to share.
-
-## Settings
-
-Music and sound volume, screen shake, CRT scanlines, high contrast, motion and on-screen touch buttons. Motion follows your system's reduce-motion setting by default.
-
-## Run it locally
-
-It is a single HTML file with no dependencies and no build step. Open `index.html` in a browser, or serve the folder:
-
-```bash
-python3 -m http.server 8000
-```
-
-Then visit http://localhost:8000.
+- Score comes from distance times your multiplier, plus coffee and near misses.
+- The multiplier rises with the incident level: SEV-3, then SEV-2 at 30 s, SEV-1 at 70 s and SEV-0 at 130 s. The music speeds up and the alarms start.
+- Collect coffee in quick chains for a streak bonus up to x5.
+- Coffee goes into your bank. Spend it on hoodies in the Wardrobe, or on a rollback after a crash to keep running.
+- Three daily on-call goals (the same for everyone on a given date) pay out bonus coffee.
+- 12 badges to unlock. Best score, bank, wardrobe and badges are saved in your browser.
 
 ## Tech
 
-- Plain JavaScript and the Canvas 2D API, all in `index.html`
-- Pixel sprites and icons are defined in code, then drawn to canvas and inline SVG
-- Sound effects and the chiptune loop are synthesized with the Web Audio API
-- No frameworks, libraries, image files, web fonts or audio files
+- [Vite](https://vite.dev) + [React 19](https://react.dev) + TypeScript for the app and UI
+- [Three.js](https://threejs.org) for the 3D scene: procedural low-poly models, a curved-world vertex shader, bloom on high quality, pooled objects and merged geometry to keep draw calls low
+- Web Audio for all sound and music. There are no image or audio files.
 
-## License
+Graphics quality is set to Auto by default: glow on desktop, the fast mode on phones, and it drops to fast mode if the frame rate stays low.
 
-[MIT](LICENSE)
+## Run it locally
+
+```bash
+npm install
+npm run dev      # dev server at http://localhost:5173
+npm run build    # type-check and build to dist/
+npm run preview  # serve the build
+```
+
+## Project layout
+
+```
+src/
+  game/
+    engine.ts   scene, player physics, collisions, camera, effects, game loop
+    track.ts    procedural track: obstacles, trains, ramps, pickups, fair-lane rules
+    models.ts   procedural models, materials, label textures, curved-world shader
+    audio.ts    synthesized sound effects and music
+    data.ts     levels, obstacles, power-ups, AI lines, badges
+    store.ts    saved data, settings and the HUD state shared with React
+    skins.ts    wardrobe hoodies
+    goals.ts    daily on-call goals
+  ui/           React screens: menu, HUD, pause, post-mortem, settings, badges, wardrobe
+public/classic/ the original single-file 2D game
+```
