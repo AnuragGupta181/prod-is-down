@@ -1,4 +1,5 @@
 // Procedural low-poly models, shared materials, label textures and the curved-world shader.
+import { LANES } from './data';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -642,12 +643,26 @@ export function makeChunk(seed: number, ledMats: THREE.Material[]) {
   floor.position.z = -CHUNK_LEN / 2;
   g.add(floor);
 
-  // Lane rails: thin raised strips with glowing guides
-  const railM = std('#26323c', { metal: 0.7, rough: 0.3 });
-  for (const x of [-3.9, -1.3, 1.3, 3.9]) {
-    g.add(mesh(box(0.18, 0.08, CHUNK_LEN), railM, x, 0.04, -CHUNK_LEN / 2));
+  // Twin rails and shared sleepers make each running lane readable at speed.
+  const steel = std('#80949f', { metal: 0.55, rough: 0.38 });
+  for (const center of LANES) {
+    for (const offset of [-0.74, 0.74]) {
+      g.add(mesh(box(0.1, 0.1, CHUNK_LEN), steel, center + offset, 0.07, -CHUNK_LEN / 2));
+    }
   }
-  for (const x of [-1.3, 1.3]) g.add(mesh(box(0.05, 0.02, CHUNK_LEN), glow('#1f6b45'), x, 0.09, -CHUNK_LEN / 2));
+  for (let z = 1; z < CHUNK_LEN; z += 2) {
+    g.add(mesh(box(7.4, 0.04, 0.22), std('#413d41'), 0, 0.022, -z));
+  }
+  const routes = [
+    { name: '01   CACHE CENTRAL', color: '#51e8ba' },
+    { name: '02   DEPLOY YARD', color: '#ffc25b' },
+    { name: '03   EDGE TERMINAL', color: '#82baff' },
+  ];
+  const route = routes[Math.floor(seed / 2) % routes.length];
+  for (const side of [-1, 1]) {
+    g.add(mesh(box(0.65, 0.5, CHUNK_LEN), std('#364552'), side * 5.65, 0.25, -CHUNK_LEN / 2));
+    g.add(mesh(box(0.12, 0.03, CHUNK_LEN), glow(route.color), side * 5.36, 0.52, -CHUNK_LEN / 2));
+  }
 
   // Server racks on both sides
   for (const side of [-1, 1]) {
@@ -677,8 +692,7 @@ export function makeChunk(seed: number, ledMats: THREE.Material[]) {
 
   // A status screen hanging over the track every other chunk
   if (seed % 2 === 0) {
-    const msgs = ['STATUS: DEGRADED', '500 INTERNAL ERROR', 'p99: 38,000 ms', 'ERROR RATE 97%', 'ALL GREEN (lie)'];
-    const t = labelTex(msgs[seed % msgs.length], { bg: '#06100b', fg: seed % 4 === 0 ? '#ff5a4f' : '#ffb547', w: 1024, h: 160, border: '#1c3b2a', size: 92 });
+    const t = labelTex(route.name, { bg: '#101d2b', fg: route.color, w: 1024, h: 160, border: route.color, size: 88 });
     const screen = mesh(plane(7, 1.1), texMat(t, { emissive: true }), 0, 6.4, -CHUNK_LEN / 2);
     g.add(screen);
     g.add(mesh(box(7.3, 1.3, 0.12), std('#0d1216'), 0, 6.4, -CHUNK_LEN / 2 - 0.08));

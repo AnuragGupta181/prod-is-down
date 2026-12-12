@@ -93,6 +93,7 @@ export class Engine {
   private slideQueued = false;
   private airDown = false;
   private runPhase = 0;
+  private jumpBuffer = 0;
   private coyote = 0;
   private stumbleAt = -100;
   private crashT = 0;
@@ -403,6 +404,7 @@ export class Engine {
     this.y = 0;
     this.vy = 0;
     this.grounded = true;
+    this.jumpBuffer = 0;
     this.fireGap = 18;
     this.stumbleAt = -100;
     this.rig.body.rotation.set(0, 0, 0);
@@ -422,6 +424,7 @@ export class Engine {
     this.lane = 1;
     this.prevLane = 1;
     this.grounded = true;
+    this.jumpBuffer = 0;
     this.slideT = 0;
     this.slideQueued = false;
     this.time = 0;
@@ -531,13 +534,18 @@ export class Engine {
       this.coyote = 0;
       this.slideT = 0;
       this.airDown = false;
+      this.jumpBuffer = 0;
+      this.slideQueued = false;
       sfx.jump();
+    } else {
+      this.jumpBuffer = 0.14;
     }
   }
 
   slide() {
     if (this.mode !== 'playing') return;
     if (!this.grounded) {
+      this.jumpBuffer = 0;
       // Slam down and slide on landing
       this.vy = Math.min(this.vy, -32);
       this.airDown = true;
@@ -746,6 +754,7 @@ export class Engine {
   }
 
   private updatePlayerPhysics(dt: number) {
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     // Lane movement
     const tx = LANES[this.lane];
     this.x += (tx - this.x) * Math.min(1, dt * 16);
@@ -767,6 +776,7 @@ export class Engine {
         this.grounded = true;
         this.coyote = 0.1;
         this.airDown = false;
+        if (this.jumpBuffer > 0) this.jump();
         if (this.slideQueued) {
           this.slideQueued = false;
           this.slide();

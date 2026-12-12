@@ -1319,3 +1319,11 @@ hr {
     transition-duration: 1ms !important;
   }
 }
+
+/* Platform signage and departure-board controls */
+.menu__kicker { border-left: 4px solid #ffc25b; padding-left: 10px; }
+.menu .title { font-style: italic; letter-spacing: -.065em; }
+.menu .btn--primary { background: #ffc25b; color: #211a10; border-color: #ffe2a5; box-shadow: 0 4px 0 #99692d; }
+.menu .btn--primary:hover { background: #ffce7b; }
+.menu__row, .hud__right { gap: 8px; }
+.menu__row .btn, .hud__right .icon-btn { min-width: 44px; min-height: 44px; }

@@ -16,21 +16,20 @@ export function Menu({ onPlay, onOpen }: { onPlay: () => void; onOpen: (k: Sheet
     <div className="menu">
       <header className="menu__brand enter" style={{ ['--i' as string]: 0 }}>
         <span className="menu__kicker">
-          <span className="live-dot" /> INCIDENT #{(4041 + save.runs).toString()} · SEV-3 · ONGOING
+          <span className="live-dot" /> INCIDENT #{(4041 + save.runs).toString()} · NIGHT SERVICE
         </span>
         <h1 className="title" data-text="PROD IS DOWN">
           PROD IS DOWN
         </h1>
         <p className="menu__lede">
-          The server hall is on fire. You asked the AI for help and it said <em>“You’re absolutely right!”</em>. Then it
-          changed nothing. Run.
+          Dodge deploy trains, ride the rooftops and grab coffee. The server hall is on fire.
         </p>
       </header>
 
       <div className="menu__actions enter" style={{ ['--i' as string]: 1 }}>
         <button className="btn btn--primary btn--xl" onClick={play} autoFocus>
           <Icon name="play" size={22} />
-          Start on-call shift
+          Start run
         </button>
         <div className="menu__row">
           <button className="btn btn--ghost" onClick={() => onOpen('wardrobe')}>
